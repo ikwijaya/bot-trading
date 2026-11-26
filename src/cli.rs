@@ -9,6 +9,7 @@ use crate::adapters::daemon::{
     append_log_line, is_pid_alive, read_pid_file, read_recent_logs, spawn_background_daemon,
     stop_background_daemon,
 };
+use crate::adapters::market_intel::{format_market_intel_for_ai, HttpMarketIntelAdapter};
 use crate::adapters::paper::PaperExchangeAdapter;
 use crate::adapters::state_store::{
     load_config_file, load_dotenv_file, save_config_file, JsonStateStore, SystemClock,
@@ -18,12 +19,15 @@ use crate::adapters::telegram::{
     format_telegram_whoami_report, parse_telegram_command, sanitize_group_non_pii,
     TelegramAccessDecision, TelegramBotAdapter, TelegramCommand,
 };
-use crate::core::agent::{format_skills_markdown, AgentEngine};
+use crate::core::agent::{
+    evaluate_stock_buy_decision, format_skills_markdown, format_stock_decision_report, AgentEngine,
+};
 use crate::core::domain::{
     BotConfig, BotState, CycleReport, DecisionPolicy, DomainError, ExchangeProvider, ExecutionMode,
-    OrderFill, SignalAction, SizingMode,
+    OrderFill, SignalAction, SizingMode, StockBuyDecision,
 };
-use crate::core::ports::{ExchangePort, NotifierPort, StateStorePort};
+use crate::core::indicators::evaluate_technical_snapshot;
+use crate::core::ports::{AiAdvisorPort, ExchangePort, MarketIntelPort, NotifierPort, StateStorePort};
 use crate::core::risk::validate_config_requirements;
 
 /// Multi-Exchange Futures Hybrid Trading Bot Agent CLI (Binance, Bybit, OKX).
@@ -132,6 +136,12 @@ pub enum Commands {
         /// Question text for the AI assistant.
         #[arg(required = true)]
         prompt: Vec<String>,
+    },
+
+    /// Evaluate whether to buy or avoid a stock/asset using Bloomberg, PasarDana, Fintech fundamentals & Technicals.
+    StockCheck {
+        /// Stock or asset ticker symbol (e.g. `BBCA.JK`, `BBRI.JK`, `TLKM.JK`, `NVDA`, or defaults to config `symbol`).
+        symbol: Option<String>,
     },
 
     /// Launch the built-in Desktop & Mobile Web App GUI dashboard (auto-launched when double-clicking `trade-bot.exe`).
@@ -656,14 +666,26 @@ pub fn format_cycle_report(report: &CycleReport) -> String {
 }
 
 /// Executes a single cycle using the configured exchange mode (`paper`, `testnet`, or `live`),
-/// injecting learned `skills.md` into the AI advisor and auto-updating `skills.md` afterward.
+/// injecting learned `skills.md` and external Market Intel (`Bloomberg`, `PasarDana`, `Fintech`) into the AI advisor.
 pub async fn run_single_cycle(
     cfg: &BotConfig,
     store: Arc<JsonStateStore>,
 ) -> Result<CycleReport, DomainError> {
     let ai_key = std::env::var(&cfg.ai.api_key_env).ok();
     let existing_skills = store.load_skills_markdown().ok();
-    let ai_advisor = HttpAiAdvisor::new(cfg.ai.clone(), ai_key).with_learned_skills(existing_skills);
+    let intel_summary = if cfg.ai.enabled && cfg.market_intel.enabled {
+        let intel_adapter = HttpMarketIntelAdapter::from_env(cfg.market_intel.clone(), SystemClock);
+        intel_adapter
+            .fetch_market_intel(&cfg.symbol)
+            .await
+            .ok()
+            .map(|snap| format_market_intel_for_ai(&snap))
+    } else {
+        None
+    };
+    let ai_advisor = HttpAiAdvisor::new(cfg.ai.clone(), ai_key)
+        .with_learned_skills(existing_skills)
+        .with_market_intel(intel_summary);
 
     let report = match cfg.mode {
         ExecutionMode::Paper => {
@@ -694,6 +716,50 @@ pub async fn run_single_cycle(
     }
 
     Ok(report)
+}
+
+/// Evaluates whether a stock/asset should be bought (`STRONG_BUY`, `BUY`, `HOLD`, `AVOID`)
+/// by fetching OHLCV candles, Bloomberg headlines, PasarDana market/fund data, and Fintech fundamentals.
+pub async fn evaluate_stock_for_symbol(
+    symbol: &str,
+    cfg: &BotConfig,
+    store: &JsonStateStore,
+) -> Result<StockBuyDecision, DomainError> {
+    let target_symbol = if symbol.trim().is_empty() {
+        cfg.symbol.clone()
+    } else {
+        symbol.trim().to_uppercase()
+    };
+
+    let intel_adapter = HttpMarketIntelAdapter::from_env(cfg.market_intel.clone(), SystemClock);
+    let intel = intel_adapter.fetch_market_intel(&target_symbol).await?;
+    let candles = intel_adapter
+        .fetch_stock_candles(&target_symbol, &cfg.interval, cfg.kline_limit)
+        .await?;
+    let technical = evaluate_technical_snapshot(&candles, &cfg.strategy)?;
+
+    let ai_assessment = if cfg.ai.enabled {
+        let ai_key = std::env::var(&cfg.ai.api_key_env).ok();
+        let existing_skills = store.load_skills_markdown().ok();
+        let intel_summary = format_market_intel_for_ai(&intel);
+        let advisor = HttpAiAdvisor::new(cfg.ai.clone(), ai_key)
+            .with_learned_skills(existing_skills)
+            .with_market_intel(Some(intel_summary));
+        advisor
+            .assess_market(&target_symbol, &technical, &[])
+            .await
+            .unwrap_or(None)
+    } else {
+        None
+    };
+
+    evaluate_stock_buy_decision(
+        &target_symbol,
+        &technical,
+        &intel,
+        ai_assessment.as_ref(),
+        &cfg.risk,
+    )
 }
 
 /// Helper for reading a single line of user input with a fallback default during the interactive wizard.
@@ -885,6 +951,14 @@ pub fn build_desktop_dashboard_html() -> String {
 </div>
 <div class="grid">
   <div class="card">
+    <h2>📰 Market Intel & Keputusan Saham (Bloomberg • PasarDana • Fintech)</h2>
+    <div class="row">
+      <div><label>Kode Saham / Aset</label><input id="stockSymbol" value="BBCA.JK" placeholder="BBCA.JK, BBRI.JK, NVDA..." /></div>
+      <div style="display:flex;align-items:flex-end;"><button class="primary" style="width:100%;" onclick="checkStock()">🔍 Analisa Keputusan Beli Saham</button></div>
+    </div>
+    <pre id="stockDecisionBox">Masukkan kode saham (mis. BBCA.JK) lalu klik [🔍 Analisa Keputusan Beli Saham].</pre>
+  </div>
+  <div class="card">
     <h2>📊 Ringkasan Status & Saldo Akun</h2>
     <pre id="statusBox">Memuat status...</pre>
   </div>
@@ -968,6 +1042,13 @@ async function askAi() {
   const r = await fetch('/api/query', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q}) });
   const d = await r.json();
   document.getElementById('aiAnswer').textContent = d.answer || d.message;
+}
+async function checkStock() {
+  const sym = document.getElementById('stockSymbol').value || 'BBCA.JK';
+  document.getElementById('stockDecisionBox').textContent = '⏳ Mengambil data Bloomberg, PasarDana, Fintech & menghitung skor keputusan...';
+  const r = await fetch('/api/stock-check', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({symbol:sym}) });
+  const d = await r.json();
+  document.getElementById('stockDecisionBox').textContent = d.report || d.message;
 }
 async function saveCfg() {
   const payload = {
@@ -1174,6 +1255,36 @@ pub async fn handle_gui_http_request(
                 "application/json",
                 serde_json::json!({"ok": true, "answer": answer}).to_string(),
             )
+        }
+        ("POST", "/api/stock-check") => {
+            let parsed: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+            let cfg = load_config_file(config_path).unwrap_or_default();
+            let symbol = parsed["symbol"].as_str().unwrap_or(&cfg.symbol);
+            let store = JsonStateStore::with_worker(&cfg.data_dir, worker_id);
+            match evaluate_stock_for_symbol(symbol, &cfg, &store).await {
+                Ok(decision) => {
+                    let report = format_stock_decision_report(&decision);
+                    (
+                        200,
+                        "application/json",
+                        serde_json::json!({
+                            "ok": true,
+                            "decision": decision,
+                            "report": report
+                        })
+                        .to_string(),
+                    )
+                }
+                Err(e) => (
+                    200,
+                    "application/json",
+                    serde_json::json!({
+                        "ok": false,
+                        "message": format!("⚠️ Gagal mengevaluasi saham '{}': {}", symbol, e)
+                    })
+                    .to_string(),
+                ),
+            }
         }
         ("POST", "/api/config") => {
             let parsed: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
@@ -1997,6 +2108,14 @@ pub async fn execute_cli(cli: Cli) -> Result<String, DomainError> {
             Ok(answer_ai_query(&question, &cfg, &store).await)
         }
 
+        Commands::StockCheck { symbol } => {
+            let cfg = load_config_file(&cli.config)?;
+            let store = JsonStateStore::with_worker(&cfg.data_dir, &cli.worker_id);
+            let target = symbol.as_deref().unwrap_or(&cfg.symbol);
+            let decision = evaluate_stock_for_symbol(target, &cfg, &store).await?;
+            Ok(format_stock_decision_report(&decision))
+        }
+
         Commands::Gui {
             host,
             port,
@@ -2488,6 +2607,24 @@ async fn handle_telegram_command(
                 return false;
             }
             let raw_reply = answer_ai_query(&question, cfg, &store).await;
+            let out = if is_group {
+                sanitize_group_non_pii(&raw_reply)
+            } else {
+                raw_reply
+            };
+            let _ = tg.send_message_to_chat(reply_chat_id, &out).await;
+            false
+        }
+        TelegramCommand::StockCheck(sym) => {
+            let target = if sym.trim().is_empty() {
+                cfg.symbol.as_str()
+            } else {
+                sym.trim()
+            };
+            let raw_reply = match evaluate_stock_for_symbol(target, cfg, &store).await {
+                Ok(dec) => format_stock_decision_report(&dec),
+                Err(e) => format!("⚠️ Gagal menganalisa saham '{}': {}", target, e),
+            };
             let out = if is_group {
                 sanitize_group_non_pii(&raw_reply)
             } else {
@@ -3079,5 +3216,46 @@ mod tests {
         assert!(miss_msg.contains("ANDROID_NDK_HOME"));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn should_execute_stock_check_cli_and_gui_endpoint() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "trade-bot-stock-check-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(1)
+        ));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let cfg_path = temp_dir.join("config.json");
+
+        let mut cfg = BotConfig::default();
+        cfg.data_dir = temp_dir.join(".state").to_string_lossy().to_string();
+        cfg.market_intel.enabled = false; // Deterministic offline test
+        cfg.ai.enabled = false;
+        save_config_file(&cfg_path, &cfg).unwrap();
+
+        let cli_out = execute_cli(Cli {
+            config: cfg_path.clone(),
+            worker_id: "default".to_string(),
+            command: Some(Commands::StockCheck {
+                symbol: Some("BBCA.JK".to_string()),
+            }),
+        })
+        .await
+        .unwrap();
+        assert!(cli_out.contains("ANALISA KEPUTUSAN BELI SAHAM / ASET: BBCA.JK"));
+
+        let (status_code, _, body_str) = handle_gui_http_request(
+            "POST",
+            "/api/stock-check",
+            r#"{"symbol":"BBRI.JK"}"#,
+            &cfg_path,
+            "default",
+        )
+        .await;
+        assert_eq!(status_code, 200);
+        assert!(body_str.contains("BBRI.JK"));
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }

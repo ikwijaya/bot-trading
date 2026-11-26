@@ -31,6 +31,9 @@ pub enum DomainError {
 
     #[error("notification service error: {message}")]
     NotificationError { message: String },
+
+    #[error("market intelligence error: {message}")]
+    MarketIntelError { message: String },
 }
 
 /// Execution environment mode for the trading bot.
@@ -456,6 +459,115 @@ impl Default for TelegramConfig {
     }
 }
 
+/// Configuration for external market intelligence sources (Bloomberg, PasarDana, Fintech).
+/// Supports public RSS/JSON feeds by default and optional paid API keys via environment variables.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketIntelConfig {
+    pub enabled: bool,
+    pub enable_bloomberg: bool,
+    pub bloomberg_feed_url: String,
+    pub bloomberg_api_key_env: String,
+    pub enable_pasar_dana: bool,
+    pub pasar_dana_url: String,
+    pub pasar_dana_api_key_env: String,
+    pub enable_fintech: bool,
+    pub fintech_quote_url: String,
+    pub fintech_api_key_env: String,
+}
+
+impl Default for MarketIntelConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            enable_bloomberg: true,
+            bloomberg_feed_url: "https://feeds.bloomberg.com/markets/news.rss".to_string(),
+            bloomberg_api_key_env: "BLOOMBERG_API_KEY".to_string(),
+            enable_pasar_dana: true,
+            pasar_dana_url: "https://pasardana.id/api/MarketService/GetMarketSummary".to_string(),
+            pasar_dana_api_key_env: "PASARDANA_API_KEY".to_string(),
+            enable_fintech: true,
+            fintech_quote_url: "https://query1.finance.yahoo.com/v8/finance/chart".to_string(),
+            fintech_api_key_env: "FINTECH_API_KEY".to_string(),
+        }
+    }
+}
+
+/// Single news or research headline item from Bloomberg, PasarDana, or Fintech feed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketNewsItem {
+    pub source: String,
+    pub title: String,
+    pub sentiment_score: f64,
+    pub published_at: Option<String>,
+}
+
+/// Equity / asset fundamental and flow metrics used to evaluate stock buyworthiness.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct FundamentalMetrics {
+    pub pe_ratio: Option<f64>,
+    pub pbv_ratio: Option<f64>,
+    pub roe_pct: Option<f64>,
+    pub debt_to_equity: Option<f64>,
+    pub dividend_yield_pct: Option<f64>,
+    pub eps_growth_yoy_pct: Option<f64>,
+    pub net_foreign_flow_score: Option<f64>,
+}
+
+/// Aggregated snapshot from Bloomberg, PasarDana, and Fintech sources for a given symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketIntelSnapshot {
+    pub symbol: String,
+    pub bloomberg_headlines: Vec<MarketNewsItem>,
+    pub bloomberg_sentiment: f64,
+    pub pasar_dana_items: Vec<MarketNewsItem>,
+    pub pasar_dana_sentiment: f64,
+    pub fintech_fundamentals: FundamentalMetrics,
+    pub fintech_sentiment: f64,
+    pub active_sources: Vec<String>,
+    pub fetched_at_ms: i64,
+}
+
+/// Actionable stock investment recommendation level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum StockRecommendation {
+    StrongBuy,
+    Buy,
+    Hold,
+    Avoid,
+}
+
+impl std::fmt::Display for StockRecommendation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StockRecommendation::StrongBuy => write!(f, "STRONG_BUY"),
+            StockRecommendation::Buy => write!(f, "BUY"),
+            StockRecommendation::Hold => write!(f, "HOLD"),
+            StockRecommendation::Avoid => write!(f, "AVOID"),
+        }
+    }
+}
+
+/// Quantitative stock buy-or-not evaluation combining technicals, fundamentals, sentiment, and risk.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockBuyDecision {
+    pub symbol: String,
+    pub recommendation: StockRecommendation,
+    pub should_buy: bool,
+    pub total_score: f64,
+    pub technical_score: f64,
+    pub fundamental_score: f64,
+    pub sentiment_score: f64,
+    pub current_price: f64,
+    pub entry_zone_low: f64,
+    pub entry_zone_high: f64,
+    pub stop_loss: f64,
+    pub target_price: f64,
+    pub expected_value_r: f64,
+    pub reasons: Vec<String>,
+    pub intel_snapshot: MarketIntelSnapshot,
+}
+
 /// Complete configuration for the bot agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BotConfig {
@@ -471,6 +583,8 @@ pub struct BotConfig {
     pub exchange: ExchangeCredentialsConfig,
     #[serde(default)]
     pub telegram: TelegramConfig,
+    #[serde(default)]
+    pub market_intel: MarketIntelConfig,
 }
 
 impl Default for BotConfig {
@@ -487,6 +601,7 @@ impl Default for BotConfig {
             ai: AiConfig::default(),
             exchange: ExchangeCredentialsConfig::default(),
             telegram: TelegramConfig::default(),
+            market_intel: MarketIntelConfig::default(),
         }
     }
 }

@@ -195,20 +195,35 @@ pub fn build_ai_prompt_with_skills(
     open_positions: &[Position],
     learned_skills: Option<&str>,
 ) -> String {
+    build_ai_prompt_with_context(symbol, signal, open_positions, learned_skills, None)
+}
+
+/// Builds a structured prompt for an LLM trading advisor enriched with `skills.md` and Bloomberg/PasarDana/Fintech market intel.
+pub fn build_ai_prompt_with_context(
+    symbol: &str,
+    signal: &TechnicalSignal,
+    open_positions: &[Position],
+    learned_skills: Option<&str>,
+    market_intel: Option<&str>,
+) -> String {
     let skills_block = match learned_skills.map(str::trim).filter(|s| !s.is_empty()) {
         Some(skills) => format!("\n--- Continuous Learning Context (skills.md) ---\n{}\n-----------------------------------------------\n", skills),
         None => String::new(),
     };
+    let intel_block = match market_intel.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(intel) => format!("\n--- External Market Intelligence (Bloomberg / PasarDana / Fintech) ---\n{}\n----------------------------------------------------------------------\n", intel),
+        None => String::new(),
+    };
     format!(
-        "You are a quantitative Futures risk & signal advisor with continuous memory.\n\
+        "You are a quantitative Futures & Equity risk & signal advisor with continuous memory.\n\
          Symbol: {symbol}\n\
          Last Price: {:.2}\n\
          Fast EMA: {:.2} | Slow EMA: {:.2}\n\
          RSI: {:.1} | ATR: {:.2}\n\
          Technical Signal: {:?} (confidence {:.2}) - {}\n\
-         Active Positions Count: {}{}\n\
+         Active Positions Count: {}{}{}\n\
          Respond strictly with a JSON object: \
-         {{\"action\":\"LONG|SHORT|HOLD|CLOSE\",\"confidence\":0.0-1.0,\"reasoning\":\"short explanation incorporating learned skills\"}}",
+         {{\"action\":\"LONG|SHORT|HOLD|CLOSE\",\"confidence\":0.0-1.0,\"reasoning\":\"short explanation incorporating learned skills and market intelligence\"}}",
         signal.last_price,
         signal.fast_ema,
         signal.slow_ema,
@@ -218,7 +233,8 @@ pub fn build_ai_prompt_with_skills(
         signal.confidence,
         signal.reason,
         open_positions.len(),
-        skills_block
+        skills_block,
+        intel_block
     )
 }
 
@@ -268,6 +284,7 @@ pub struct HttpAiAdvisor {
     cfg: AiConfig,
     api_key: Option<String>,
     learned_skills: Option<String>,
+    market_intel: Option<String>,
 }
 
 impl HttpAiAdvisor {
@@ -282,12 +299,19 @@ impl HttpAiAdvisor {
             cfg,
             api_key,
             learned_skills: None,
+            market_intel: None,
         }
     }
 
     /// Attaches the accumulated `skills.md` continuous-learning context to be injected into LLM prompts.
     pub fn with_learned_skills(mut self, learned_skills: Option<String>) -> Self {
         self.learned_skills = learned_skills;
+        self
+    }
+
+    /// Attaches external Bloomberg, PasarDana, and Fintech market intelligence context to LLM prompts.
+    pub fn with_market_intel(mut self, market_intel: Option<String>) -> Self {
+        self.market_intel = market_intel;
         self
     }
 
@@ -367,11 +391,12 @@ impl AiAdvisorPort for HttpAiAdvisor {
             _ => return Ok(None),
         };
 
-        let prompt = build_ai_prompt_with_skills(
+        let prompt = build_ai_prompt_with_context(
             symbol,
             signal,
             open_positions,
             self.learned_skills.as_deref(),
+            self.market_intel.as_deref(),
         );
         let payload = json!({
             "model": self.cfg.model,
@@ -433,6 +458,16 @@ mod tests {
             build_ai_prompt_with_skills("BTCUSDT", &sig, &[], Some("Rule: Avoid RSI > 72"));
         assert!(prompt_with_skills.contains("Continuous Learning Context"));
         assert!(prompt_with_skills.contains("Avoid RSI > 72"));
+
+        let prompt_with_intel = build_ai_prompt_with_context(
+            "BBCA.JK",
+            &sig,
+            &[],
+            Some("Rule: Hold winners"),
+            Some("Bloomberg: Inflow +0.75 | PasarDana: Akumulasi"),
+        );
+        assert!(prompt_with_intel.contains("External Market Intelligence"));
+        assert!(prompt_with_intel.contains("PasarDana: Akumulasi"));
 
         let response = json!({
             "choices": [

@@ -53,5 +53,17 @@
     "notify_on_trade": true,
     "notify_on_cycle": false,
     "listen_commands": true
+  },
+  "market_intel": {
+    "enabled": true,
+    "enable_bloomberg": true,
+    "bloomberg_feed_url": "https://feeds.bloomberg.com/markets/news.rss",
+    "bloomberg_api_key_env": "BLOOMBERG_API_KEY",
+    "enable_pasar_dana": true,
+    "pasar_dana_url": "https://pasardana.id/api/MarketService/GetMarketSummary",
+    "pasar_dana_api_key_env": "PASARDANA_API_KEY",
+    "enable_fintech": true,
+    "fintech_quote_url": "https://query1.finance.yahoo.com/v8/finance/chart",
+    "fintech_api_key_env": "FINTECH_API_KEY"
   }
 }

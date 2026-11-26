@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 
 use crate::core::domain::{
-    AccountSnapshot, AiAssessment, BotState, Candle, DomainError, OrderFill, Position,
-    TechnicalSignal, TradeOrderRequest,
+    AccountSnapshot, AiAssessment, BotState, Candle, DomainError, MarketIntelSnapshot, OrderFill,
+    Position, TechnicalSignal, TradeOrderRequest,
 };
 
 /// Injected clock contract so core functions never read system time directly.
@@ -62,3 +62,19 @@ pub trait NotifierPort: Send + Sync {
     /// Sends a formatted alert message to the configured recipient.
     async fn send_notification(&self, message: &str) -> Result<(), DomainError>;
 }
+
+/// Multi-source market intelligence contract (Bloomberg, PasarDana, Fintech/Yahoo Finance).
+#[async_trait]
+pub trait MarketIntelPort: Send + Sync {
+    /// Fetches external news sentiment, mutual fund/market flow, and equity fundamentals for `symbol`.
+    async fn fetch_market_intel(&self, symbol: &str) -> Result<MarketIntelSnapshot, DomainError>;
+
+    /// Fetches OHLCV candles for any stock/equity ticker (e.g. `BBCA.JK`, `NVDA`) from fintech feed.
+    async fn fetch_stock_candles(
+        &self,
+        symbol: &str,
+        interval: &str,
+        limit: usize,
+    ) -> Result<Vec<Candle>, DomainError>;
+}
+

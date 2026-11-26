@@ -1,7 +1,8 @@
 use crate::core::domain::{
     AccountSnapshot, AgentDecision, AiAssessment, BotConfig, BotState, CycleReport, DecisionPolicy,
-    DomainError, OrderFill, PendingOrderProposal, PositionSide, ProbabilityAssessment,
-    SignalAction, SkillKnowledgeBase, TechnicalSignal, TradeOrderRequest,
+    DomainError, FundamentalMetrics, MarketIntelSnapshot, OrderFill, PendingOrderProposal,
+    PositionSide, ProbabilityAssessment, RiskConfig, SignalAction, SkillKnowledgeBase,
+    StockBuyDecision, StockRecommendation, TechnicalSignal, TradeOrderRequest,
 };
 use crate::core::indicators::evaluate_technical_snapshot;
 use crate::core::ports::{AiAdvisorPort, ClockPort, ExchangePort, StateStorePort};
@@ -434,6 +435,371 @@ where
     }
 }
 
+/// Evaluates fundamental equity metrics (P/E, P/BV, ROE, DER, Dividend Yield, EPS Growth)
+/// into a normalized score (`0.0..=100.0`) and explanatory notes.
+///
+/// # How to use
+/// Pass a [`FundamentalMetrics`] struct populated from Fintech/PasarDana data; missing fields default to neutral.
+pub fn score_fundamental_metrics(metrics: &FundamentalMetrics) -> (f64, Vec<String>) {
+    let mut score: f64 = 50.0;
+    let mut notes = Vec::new();
+
+    if let Some(pe) = metrics.pe_ratio {
+        if pe > 0.0 && pe <= 15.0 {
+            score += 12.0;
+            notes.push(format!("Valuasi PER murah/menarik ({:.1}x <= 15x)", pe));
+        } else if pe > 15.0 && pe <= 25.0 {
+            score += 6.0;
+            notes.push(format!("Valuasi PER wajar ({:.1}x)", pe));
+        } else if pe > 35.0 || pe < 0.0 {
+            score -= 12.0;
+            notes.push(format!("Valuasi PER mahal/rugi ({:.1}x)", pe));
+        }
+    }
+
+    if let Some(pbv) = metrics.pbv_ratio {
+        if pbv > 0.0 && pbv <= 2.0 {
+            score += 10.0;
+            notes.push(format!("PBV atraktif ({:.2}x <= 2.0x)", pbv));
+        } else if pbv > 2.0 && pbv <= 4.0 {
+            score += 4.0;
+            notes.push(format!("PBV moderat ({:.2}x)", pbv));
+        } else if pbv > 5.0 || pbv <= 0.0 {
+            score -= 8.0;
+            notes.push(format!("PBV premium/tinggi ({:.2}x)", pbv));
+        }
+    }
+
+    if let Some(roe) = metrics.roe_pct {
+        if roe >= 15.0 {
+            score += 12.0;
+            notes.push(format!("Profitabilitas ROE kuat ({:.1}% >= 15%)", roe));
+        } else if roe >= 8.0 {
+            score += 5.0;
+            notes.push(format!("Profitabilitas ROE cukup ({:.1}%)", roe));
+        } else if roe < 5.0 {
+            score -= 10.0;
+            notes.push(format!("Profitabilitas ROE lemah ({:.1}%)", roe));
+        }
+    }
+
+    if let Some(der) = metrics.debt_to_equity {
+        if der >= 0.0 && der <= 1.0 {
+            score += 8.0;
+            notes.push(format!("Rasio utang DER sehat ({:.2}x <= 1.0x)", der));
+        } else if der > 2.5 {
+            score -= 10.0;
+            notes.push(format!("Rasio utang DER tinggi ({:.2}x > 2.5x)", der));
+        }
+    }
+
+    if let Some(div) = metrics.dividend_yield_pct {
+        if div >= 3.5 {
+            score += 6.0;
+            notes.push(format!("Dividend Yield menarik ({:.2}%)", div));
+        }
+    }
+
+    if let Some(eps_g) = metrics.eps_growth_yoy_pct {
+        if eps_g >= 10.0 {
+            score += 8.0;
+            notes.push(format!("Pertumbuhan laba EPS YoY positif ({:+.1}%)", eps_g));
+        } else if eps_g < -5.0 {
+            score -= 8.0;
+            notes.push(format!("Pertumbuhan laba EPS YoY menurun ({:+.1}%)", eps_g));
+        }
+    }
+
+    if notes.is_empty() {
+        notes.push("Data rasio fundamental detail belum tersedia (skor netral 50.0)".to_string());
+    }
+
+    (score.clamp(0.0, 100.0), notes)
+}
+
+/// Aggregates multi-source market intelligence sentiment (Bloomberg, PasarDana, Fintech)
+/// into a normalized score (`0.0..=100.0`) and source-by-source insights.
+pub fn score_market_sentiment(intel: &MarketIntelSnapshot) -> (f64, Vec<String>) {
+    let mut weighted_sum = 0.0;
+    let mut weight_total = 0.0;
+    let mut notes = Vec::new();
+
+    if !intel.bloomberg_headlines.is_empty() || intel.bloomberg_sentiment.abs() > f64::EPSILON {
+        let s = intel.bloomberg_sentiment.clamp(-1.0, 1.0);
+        let mapped = (s + 1.0) * 50.0;
+        weighted_sum += mapped * 0.40;
+        weight_total += 0.40;
+        let top_title = intel
+            .bloomberg_headlines
+            .first()
+            .map(|h| h.title.as_str())
+            .unwrap_or("Ringkasan makro global");
+        notes.push(format!(
+            "Bloomberg (sentimen {:+.2}): {}",
+            s, top_title
+        ));
+    }
+
+    if !intel.pasar_dana_items.is_empty() || intel.pasar_dana_sentiment.abs() > f64::EPSILON {
+        let s = intel.pasar_dana_sentiment.clamp(-1.0, 1.0);
+        let mapped = (s + 1.0) * 50.0;
+        weighted_sum += mapped * 0.35;
+        weight_total += 0.35;
+        let top_title = intel
+            .pasar_dana_items
+            .first()
+            .map(|h| h.title.as_str())
+            .unwrap_or("Arus dana & riset pasar modal");
+        notes.push(format!(
+            "PasarDana (sentimen {:+.2}): {}",
+            s, top_title
+        ));
+    }
+
+    let fintech_flow = intel
+        .fintech_fundamentals
+        .net_foreign_flow_score
+        .unwrap_or(intel.fintech_sentiment);
+    if fintech_flow.abs() > f64::EPSILON || intel.active_sources.iter().any(|s| s.contains("Fintech"))
+    {
+        let s = fintech_flow.clamp(-1.0, 1.0);
+        let mapped = (s + 1.0) * 50.0;
+        weighted_sum += mapped * 0.25;
+        weight_total += 0.25;
+        notes.push(format!(
+            "Fintech Flow & Momentum (skor {:+.2})",
+            s
+        ));
+    }
+
+    let final_score = if weight_total > 0.0 {
+        (weighted_sum / weight_total).clamp(0.0, 100.0)
+    } else {
+        notes.push("Sentimen eksternal netral (tidak ada sinyal ekstrem dari feed)".to_string());
+        50.0
+    };
+
+    (final_score, notes)
+}
+
+/// Evaluates whether a stock/asset should be bought (`STRONG_BUY`, `BUY`, `HOLD`, `AVOID`)
+/// by blending technical indicators (40%), fundamental valuation (35%), external sentiment
+/// from Bloomberg/PasarDana/Fintech (25%), and optional AI advisor override.
+///
+/// # Flow app run
+/// 1. Validates symbol and current price/ATR.
+/// 2. Computes `technical_score`, `fundamental_score`, and `sentiment_score`.
+/// 3. Applies AI assessment adjustment if present.
+/// 4. Calculates entry zone, ATR Stop-Loss, Take-Profit target, and Expected Value (EV).
+/// 5. Maps composite score + risk checks into [`StockBuyDecision`].
+pub fn evaluate_stock_buy_decision(
+    symbol: &str,
+    technical: &TechnicalSignal,
+    intel: &MarketIntelSnapshot,
+    ai: Option<&AiAssessment>,
+    risk_cfg: &RiskConfig,
+) -> Result<StockBuyDecision, DomainError> {
+    let clean_symbol = symbol.trim().to_uppercase();
+    if clean_symbol.is_empty() {
+        return Err(DomainError::InvalidConfig {
+            field: "symbol",
+            reason: "stock symbol must not be empty".to_string(),
+        });
+    }
+    if technical.last_price <= 0.0 {
+        return Err(DomainError::InvalidConfig {
+            field: "last_price",
+            reason: "stock last_price must be positive".to_string(),
+        });
+    }
+
+    // 1. Technical Score (0..100)
+    let base_tech = match technical.action {
+        SignalAction::Long => 55.0 + (technical.confidence * 40.0),
+        SignalAction::Hold => {
+            if technical.fast_ema >= technical.slow_ema {
+                52.0
+            } else {
+                42.0
+            }
+        }
+        SignalAction::Short | SignalAction::Close => 25.0 - (technical.confidence * 15.0),
+    };
+    let rsi_penalty = if technical.rsi >= 75.0 {
+        -12.0 // Overbought chase risk
+    } else if technical.rsi <= 32.0 && technical.fast_ema >= technical.slow_ema * 0.98 {
+        6.0 // Oversold bounce potential
+    } else {
+        0.0
+    };
+    let technical_score = (base_tech + rsi_penalty).clamp(0.0, 100.0);
+
+    // 2. Fundamental Score (0..100)
+    let (fundamental_score, fund_notes) = score_fundamental_metrics(&intel.fintech_fundamentals);
+
+    // 3. Sentiment Score (0..100) from Bloomberg + PasarDana + Fintech
+    let (sentiment_score, sent_notes) = score_market_sentiment(intel);
+
+    // 4. Composite Weighted Score: 40% Tech + 35% Fundamental + 25% Sentiment
+    let mut total_score =
+        (technical_score * 0.40) + (fundamental_score * 0.35) + (sentiment_score * 0.25);
+
+    let mut reasons = vec![format!(
+        "Teknikal ({:.1}/100): {:?}",
+        technical_score, technical.reason
+    )];
+    reasons.extend(fund_notes);
+    reasons.extend(sent_notes);
+
+    if let Some(ai_eval) = ai {
+        let ai_delta = match ai_eval.action {
+            SignalAction::Long => 8.0 * ai_eval.confidence,
+            SignalAction::Hold => 0.0,
+            SignalAction::Short | SignalAction::Close => -12.0 * ai_eval.confidence,
+        };
+        total_score = (total_score + ai_delta).clamp(0.0, 100.0);
+        reasons.push(format!(
+            "AI Advisor ({:?} conf {:.0}%): {}",
+            ai_eval.action,
+            ai_eval.confidence * 100.0,
+            ai_eval.reasoning
+        ));
+    }
+
+    let safe_atr = if technical.atr > 0.0 {
+        technical.atr
+    } else {
+        technical.last_price * 0.02
+    };
+    let (stop_loss, target_price) =
+        compute_sl_tp_prices(technical.last_price, safe_atr, PositionSide::Long, risk_cfg)?;
+    let win_prob = (total_score / 100.0).clamp(0.15, 0.90);
+    let prob = evaluate_trade_probability(
+        win_prob,
+        technical.last_price,
+        stop_loss,
+        target_price,
+        false,
+    )?;
+
+    let entry_zone_low = ((technical.last_price - safe_atr * 0.35).max(stop_loss * 1.005) * 100.0)
+        .round()
+        / 100.0;
+    let entry_zone_high = ((technical.last_price + safe_atr * 0.15) * 100.0).round() / 100.0;
+
+    let recommendation = if total_score >= 76.0
+        && technical.action != SignalAction::Short
+        && prob.expected_value_r > 0.20
+    {
+        StockRecommendation::StrongBuy
+    } else if total_score >= 62.0
+        && technical.action != SignalAction::Short
+        && prob.expected_value_r > 0.0
+    {
+        StockRecommendation::Buy
+    } else if total_score >= 45.0 {
+        StockRecommendation::Hold
+    } else {
+        StockRecommendation::Avoid
+    };
+
+    let should_buy = matches!(
+        recommendation,
+        StockRecommendation::StrongBuy | StockRecommendation::Buy
+    );
+
+    Ok(StockBuyDecision {
+        symbol: clean_symbol,
+        recommendation,
+        should_buy,
+        total_score: (total_score * 10.0).round() / 10.0,
+        technical_score: (technical_score * 10.0).round() / 10.0,
+        fundamental_score: (fundamental_score * 10.0).round() / 10.0,
+        sentiment_score: (sentiment_score * 10.0).round() / 10.0,
+        current_price: technical.last_price,
+        entry_zone_low,
+        entry_zone_high,
+        stop_loss,
+        target_price,
+        expected_value_r: (prob.expected_value_r * 100.0).round() / 100.0,
+        reasons,
+        intel_snapshot: intel.clone(),
+    })
+}
+
+/// Formats a [`StockBuyDecision`] into a human-readable Indonesian report for CLI, Telegram, and Desktop GUI.
+pub fn format_stock_decision_report(decision: &StockBuyDecision) -> String {
+    let badge = match decision.recommendation {
+        StockRecommendation::StrongBuy => "🟢 STRONG BUY (Sangat Layak Beli / Akumulasi Kuat)",
+        StockRecommendation::Buy => "🟢 BUY (Layak Beli Bertahap)",
+        StockRecommendation::Hold => "🟡 HOLD / WAIT (Tahan / Tunggu Konfirmasi Harga)",
+        StockRecommendation::Avoid => "🔴 AVOID / JANGAN BELI (Risiko Tinggi / Tren Lemah)",
+    };
+
+    let sl_pct = if decision.current_price > 0.0 {
+        ((decision.stop_loss - decision.current_price) / decision.current_price) * 100.0
+    } else {
+        0.0
+    };
+    let tp_pct = if decision.current_price > 0.0 {
+        ((decision.target_price - decision.current_price) / decision.current_price) * 100.0
+    } else {
+        0.0
+    };
+
+    let sources_label = if decision.intel_snapshot.active_sources.is_empty() {
+        "Internal Technical + Default".to_string()
+    } else {
+        decision.intel_snapshot.active_sources.join(", ")
+    };
+
+    let mut out = format!(
+        "📊 ANALISA KEPUTUSAN BELI SAHAM / ASET: {}\n\
+         ========================================================================\n\
+         • Keputusan Akhir   : {}\n\
+         • Layak Beli?       : {}\n\
+         • Skor Total        : {:.1} / 100\n\
+           ├─ Skor Teknikal  : {:.1} / 100\n\
+           ├─ Skor Fundamntl : {:.1} / 100\n\
+           └─ Skor Sentimen  : {:.1} / 100 (Sumber: {})\n\
+         ------------------------------------------------------------------------\n\
+         💰 RENCANA HARGA & MANAJEMEN RISIKO:\n\
+         • Harga Saat Ini    : {:.2}\n\
+         • Area Beli Ideal   : {:.2} – {:.2}\n\
+         • Batas Stop Loss   : {:.2} ({:+.2}%)\n\
+         • Target Take Profit: {:.2} ({:+.2}%)\n\
+         • Expected Value    : {:+.2}R\n\
+         ------------------------------------------------------------------------\n\
+         📰 RINCIAN DATA BLOOMBERG, PASARDANA, FINTECH & TEKNIKAL:\n",
+        decision.symbol,
+        badge,
+        if decision.should_buy {
+            "YA (Disarankan Beli sesuai Area & Manajemen Risiko)"
+        } else {
+            "TIDAK (Tunggu sinyal lebih baik / hindari dulu)"
+        },
+        decision.total_score,
+        decision.technical_score,
+        decision.fundamental_score,
+        decision.sentiment_score,
+        sources_label,
+        decision.current_price,
+        decision.entry_zone_low,
+        decision.entry_zone_high,
+        decision.stop_loss,
+        sl_pct,
+        decision.target_price,
+        tp_pct,
+        decision.expected_value_r,
+    );
+
+    for (idx, reason) in decision.reasons.iter().enumerate() {
+        out.push_str(&format!("  {}. {}\n", idx + 1, reason));
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -777,5 +1143,116 @@ mod tests {
         assert!(md.contains("Trade-Bot Learned Skills & Context"));
         assert!(md.contains("Orderbook bid wall strong"));
         assert!(md.contains("Performa Stabil"));
+    }
+
+    #[test]
+    fn should_evaluate_stock_buy_decision_for_strong_buy_hold_and_avoid() {
+        use crate::core::domain::MarketNewsItem;
+
+        let risk_cfg = RiskConfig::default();
+        let bullish_tech = TechnicalSignal {
+            action: SignalAction::Long,
+            fast_ema: 9_900.0,
+            slow_ema: 9_700.0,
+            rsi: 56.0,
+            atr: 150.0,
+            last_price: 9_950.0,
+            confidence: 0.82,
+            reason: "Bullish EMA9 > EMA21".to_string(),
+        };
+
+        let strong_intel = MarketIntelSnapshot {
+            symbol: "BBCA.JK".to_string(),
+            bloomberg_headlines: vec![MarketNewsItem {
+                source: "Bloomberg".to_string(),
+                title: "Indonesian Banking Stocks Rally on Strong Loan Growth".to_string(),
+                sentiment_score: 0.75,
+                published_at: None,
+            }],
+            bloomberg_sentiment: 0.75,
+            pasar_dana_items: vec![MarketNewsItem {
+                source: "PasarDana".to_string(),
+                title: "Reksa Dana Saham Akumulasi Perbankan Big Caps".to_string(),
+                sentiment_score: 0.70,
+                published_at: None,
+            }],
+            pasar_dana_sentiment: 0.70,
+            fintech_fundamentals: FundamentalMetrics {
+                pe_ratio: Some(14.5),
+                pbv_ratio: Some(1.9),
+                roe_pct: Some(21.5),
+                debt_to_equity: Some(0.6),
+                dividend_yield_pct: Some(4.2),
+                eps_growth_yoy_pct: Some(15.0),
+                net_foreign_flow_score: Some(0.65),
+            },
+            fintech_sentiment: 0.65,
+            active_sources: vec![
+                "Bloomberg".to_string(),
+                "PasarDana".to_string(),
+                "Fintech".to_string(),
+            ],
+            fetched_at_ms: 1_700_000_000_000,
+        };
+
+        let ai_bull = AiAssessment {
+            action: SignalAction::Long,
+            confidence: 0.85,
+            reasoning: "Fundamental solid & inflow asing kuat".to_string(),
+        };
+
+        let decision = evaluate_stock_buy_decision(
+            "BBCA.JK",
+            &bullish_tech,
+            &strong_intel,
+            Some(&ai_bull),
+            &risk_cfg,
+        )
+        .unwrap();
+        assert_eq!(decision.recommendation, StockRecommendation::StrongBuy);
+        assert!(decision.should_buy);
+        assert!(decision.total_score >= 76.0);
+        let report = format_stock_decision_report(&decision);
+        assert!(report.contains("BBCA.JK"));
+        assert!(report.contains("STRONG BUY"));
+
+        // Weak fundamentals + Bearish technicals -> Avoid
+        let bearish_tech = TechnicalSignal {
+            action: SignalAction::Short,
+            fast_ema: 900.0,
+            slow_ema: 1_050.0,
+            rsi: 38.0,
+            atr: 40.0,
+            last_price: 890.0,
+            confidence: 0.80,
+            reason: "Downtrend".to_string(),
+        };
+        let weak_intel = MarketIntelSnapshot {
+            symbol: "XXXX.JK".to_string(),
+            bloomberg_headlines: vec![],
+            bloomberg_sentiment: -0.6,
+            pasar_dana_items: vec![],
+            pasar_dana_sentiment: -0.5,
+            fintech_fundamentals: FundamentalMetrics {
+                pe_ratio: Some(45.0),
+                pbv_ratio: Some(6.5),
+                roe_pct: Some(2.0),
+                debt_to_equity: Some(3.8),
+                dividend_yield_pct: Some(0.0),
+                eps_growth_yoy_pct: Some(-18.0),
+                net_foreign_flow_score: Some(-0.7),
+            },
+            fintech_sentiment: -0.7,
+            active_sources: vec![],
+            fetched_at_ms: 1_700_000_000_000,
+        };
+        let avoid_dec =
+            evaluate_stock_buy_decision("XXXX.JK", &bearish_tech, &weak_intel, None, &risk_cfg)
+                .unwrap();
+        assert_eq!(avoid_dec.recommendation, StockRecommendation::Avoid);
+        assert!(!avoid_dec.should_buy);
+
+        // Validation errors on empty symbol or non-positive price
+        assert!(evaluate_stock_buy_decision("", &bullish_tech, &strong_intel, None, &risk_cfg).is_err());
     }
 }

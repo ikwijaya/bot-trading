@@ -14,6 +14,7 @@ pub enum TelegramCommand {
     SetConfig { key: String, value: String },
     ActualSkill,
     Query(String),
+    StockCheck(String),
     Approve,
     Reject,
     Panic,
@@ -80,6 +81,9 @@ pub fn parse_telegram_command(text: &str) -> Option<TelegramCommand> {
         }
         "/actual-skill" | "/actual_skill" | "/skills" => Some(TelegramCommand::ActualSkill),
         "/query" | "/ask" | "/ai" => Some(TelegramCommand::Query(rest_arg)),
+        "/stock" | "/saham" | "/cek-saham" | "/ceksaham" => {
+            Some(TelegramCommand::StockCheck(rest_arg))
+        }
         "/approve" | "/buy" => Some(TelegramCommand::Approve),
         "/reject" | "/cancel_order" => Some(TelegramCommand::Reject),
         "/panic" | "/panic_close" => Some(TelegramCommand::Panic),
@@ -514,6 +518,7 @@ pub fn format_telegram_help() -> String {
      /positions          - Lihat daftar posisi Futures terbuka & riwayat order fill\n\
      /actual-skill       - Lihat hasil pembelajaran AI & aturan adaptif (skills.md)\n\
      /query <teks>       - Tanya langsung ke AI seputar data trading bot, log, & skills\n\
+     /stock <kode>       - Analisa keputusan beli saham/aset (Bloomberg + PasarDana + Fintech)\n\
      /approve            - Setujui & eksekusi order yang sedang ditahan (mode confirm_by_chat)\n\
      /reject             - Batalkan order yang sedang ditahan\n\
      /logs               - Lihat 10 baris log terakhir dari daemon\n\
@@ -998,7 +1003,16 @@ mod tests {
 
         let help = format_telegram_help();
         assert!(help.contains("/status"));
+        assert!(help.contains("/stock"));
         assert!(help.contains("/panic"));
+        assert_eq!(
+            parse_telegram_command("/stock BBCA.JK"),
+            Some(TelegramCommand::StockCheck("BBCA.JK".to_string()))
+        );
+        assert_eq!(
+            parse_telegram_command("/saham TLKM.JK"),
+            Some(TelegramCommand::StockCheck("TLKM.JK".to_string()))
+        );
     }
 
     #[tokio::test]
