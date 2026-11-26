@@ -15,6 +15,9 @@ pub enum TelegramCommand {
     ActualSkill,
     Query(String),
     StockCheck(String),
+    StockPortfolio,
+    StockBuy { symbol: String, lots: u32 },
+    StockSell { symbol: String, lots: u32 },
     Approve,
     Reject,
     Panic,
@@ -83,6 +86,29 @@ pub fn parse_telegram_command(text: &str) -> Option<TelegramCommand> {
         "/query" | "/ask" | "/ai" => Some(TelegramCommand::Query(rest_arg)),
         "/stock" | "/saham" | "/cek-saham" | "/ceksaham" => {
             Some(TelegramCommand::StockCheck(rest_arg))
+        }
+        "/stock-portfolio" | "/stock_portfolio" | "/portofolio-saham" | "/portofolio" => {
+            Some(TelegramCommand::StockPortfolio)
+        }
+        "/stock-buy" | "/stock_buy" | "/beli-saham" => {
+            let mut parts = rest_arg.split_whitespace();
+            let symbol = parts.next().unwrap_or("").trim().to_uppercase();
+            let lots = parts
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(1)
+                .max(1);
+            Some(TelegramCommand::StockBuy { symbol, lots })
+        }
+        "/stock-sell" | "/stock_sell" | "/jual-saham" => {
+            let mut parts = rest_arg.split_whitespace();
+            let symbol = parts.next().unwrap_or("").trim().to_uppercase();
+            let lots = parts
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(1)
+                .max(1);
+            Some(TelegramCommand::StockSell { symbol, lots })
         }
         "/approve" | "/buy" => Some(TelegramCommand::Approve),
         "/reject" | "/cancel_order" => Some(TelegramCommand::Reject),
@@ -519,6 +545,9 @@ pub fn format_telegram_help() -> String {
      /actual-skill       - Lihat hasil pembelajaran AI & aturan adaptif (skills.md)\n\
      /query <teks>       - Tanya langsung ke AI seputar data trading bot, log, & skills\n\
      /stock <kode>       - Analisa keputusan beli saham/aset (Bloomberg + PasarDana + Fintech)\n\
+     /stock-portfolio    - Lihat portofolio saham BEI (Lot & IDR) serta saham Global (USD)\n\
+     /stock-buy <kd> <l> - Beli saham sejumlah Lot (Hanya Owner di Private Chat)\n\
+     /stock-sell <kd> <l>- Jual saham sejumlah Lot (Hanya Owner di Private Chat)\n\
      /approve            - Setujui & eksekusi order yang sedang ditahan (mode confirm_by_chat)\n\
      /reject             - Batalkan order yang sedang ditahan\n\
      /logs               - Lihat 10 baris log terakhir dari daemon\n\
@@ -1012,6 +1041,24 @@ mod tests {
         assert_eq!(
             parse_telegram_command("/saham TLKM.JK"),
             Some(TelegramCommand::StockCheck("TLKM.JK".to_string()))
+        );
+        assert_eq!(
+            parse_telegram_command("/stock-portfolio"),
+            Some(TelegramCommand::StockPortfolio)
+        );
+        assert_eq!(
+            parse_telegram_command("/stock-buy BBCA.JK 15"),
+            Some(TelegramCommand::StockBuy {
+                symbol: "BBCA.JK".to_string(),
+                lots: 15
+            })
+        );
+        assert_eq!(
+            parse_telegram_command("/stock-sell BBCA.JK 5"),
+            Some(TelegramCommand::StockSell {
+                symbol: "BBCA.JK".to_string(),
+                lots: 5
+            })
         );
     }
 

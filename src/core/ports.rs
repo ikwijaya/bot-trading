@@ -2,7 +2,8 @@ use async_trait::async_trait;
 
 use crate::core::domain::{
     AccountSnapshot, AiAssessment, BotState, Candle, DomainError, MarketIntelSnapshot, OrderFill,
-    Position, TechnicalSignal, TradeOrderRequest,
+    Position, StockOrderFill, StockOrderRequest, StockPortfolioSnapshot, TechnicalSignal,
+    TradeOrderRequest,
 };
 
 /// Injected clock contract so core functions never read system time directly.
@@ -77,4 +78,15 @@ pub trait MarketIntelPort: Send + Sync {
         limit: usize,
     ) -> Result<Vec<Candle>, DomainError>;
 }
+
+/// Stock / equity broker contract for BEI/IDX (`paper_idx`, `idx_webhook`) and Global equities (`alpaca`, `ibkr`).
+#[async_trait]
+pub trait StockBrokerPort: Send + Sync {
+    /// Places a stock buy or sell order in Lots (1 Lot = 100 shares for BEI/IDX, 1 share for US/Global).
+    async fn place_stock_order(&self, req: &StockOrderRequest) -> Result<StockOrderFill, DomainError>;
+
+    /// Fetches the current stock portfolio snapshot (cash IDR/USD, holdings, and recent fills).
+    async fn fetch_stock_portfolio(&self) -> Result<StockPortfolioSnapshot, DomainError>;
+}
+
 

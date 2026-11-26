@@ -568,6 +568,182 @@ pub struct StockBuyDecision {
     pub intel_snapshot: MarketIntelSnapshot,
 }
 
+/// Supported stock/equity broker providers (distinct from crypto exchanges).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum StockBrokerProvider {
+    /// Local IDX/BEI & US equity paper portfolio simulator (1 Lot = 100 shares for IDX, IDR/USD wallets).
+    #[default]
+    PaperIdx,
+    /// Alpaca Markets REST API for US equities (`NVDA`, `AAPL`, `TSLA`).
+    Alpaca,
+    /// Interactive Brokers (IBKR) Client Portal / Web API.
+    Ibkr,
+    /// Indonesian Sekuritas / Custom Broker REST Webhook Bridge for BEI/IDX (`BBCA.JK`, `BBRI.JK`).
+    IdxWebhook,
+}
+
+impl std::fmt::Display for StockBrokerProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StockBrokerProvider::PaperIdx => write!(f, "paper_idx"),
+            StockBrokerProvider::Alpaca => write!(f, "alpaca"),
+            StockBrokerProvider::Ibkr => write!(f, "ibkr"),
+            StockBrokerProvider::IdxWebhook => write!(f, "idx_webhook"),
+        }
+    }
+}
+
+/// Equity market classification determining currency, lot size, and fee structure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StockMarketKind {
+    /// Bursa Efek Indonesia (BEI/IDX): 1 Lot = 100 lembar, IDR currency, ~0.15% buy / ~0.25% sell fee.
+    Idx,
+    /// US / Global Equity: 1 share unit, USD currency.
+    UsGlobal,
+}
+
+impl StockMarketKind {
+    /// Detects whether a ticker belongs to BEI/IDX (`*.JK` or well-known IDX 4-letter codes) or US/Global.
+    pub fn from_symbol(symbol: &str) -> Self {
+        let up = symbol.trim().to_uppercase();
+        if up.ends_with(".JK")
+            || matches!(
+                up.as_str(),
+                "BBCA" | "BBRI" | "BMRI" | "BBNI" | "TLKM" | "ASII" | "GOTO" | "ANTM" | "ADRO" | "UNVR" | "ICBP"
+            )
+        {
+            StockMarketKind::Idx
+        } else {
+            StockMarketKind::UsGlobal
+        }
+    }
+
+    pub fn currency(self) -> &'static str {
+        match self {
+            StockMarketKind::Idx => "IDR",
+            StockMarketKind::UsGlobal => "USD",
+        }
+    }
+}
+
+/// Configuration for the stock/equity broker & IDX/US paper portfolio engine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockBrokerConfig {
+    pub enabled: bool,
+    #[serde(default)]
+    pub provider: StockBrokerProvider,
+    pub lot_size_shares: u32,
+    pub initial_cash_idr: f64,
+    pub initial_cash_usd: f64,
+    pub idx_buy_fee_pct: f64,
+    pub idx_sell_fee_pct: f64,
+    pub api_base_url: String,
+    pub api_key_env: String,
+    pub api_secret_env: String,
+}
+
+impl Default for StockBrokerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            provider: StockBrokerProvider::PaperIdx,
+            lot_size_shares: 100,
+            initial_cash_idr: 100_000_000.0,
+            initial_cash_usd: 10_000.0,
+            idx_buy_fee_pct: 0.0015,
+            idx_sell_fee_pct: 0.0025,
+            api_base_url: "https://paper-api.alpaca.markets".to_string(),
+            api_key_env: "STOCK_BROKER_API_KEY".to_string(),
+            api_secret_env: "STOCK_BROKER_API_SECRET".to_string(),
+        }
+    }
+}
+
+/// Calculated IDX/Equity order cost, lot count, shares, and broker fee breakdown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdxLotSizing {
+    pub symbol: String,
+    pub market: StockMarketKind,
+    pub currency: String,
+    pub lots: u32,
+    pub shares: u64,
+    pub price_per_share: f64,
+    pub gross_amount: f64,
+    pub broker_fee: f64,
+    pub total_cost_with_fee: f64,
+}
+
+/// Active stock holding in the equity portfolio.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockPosition {
+    pub symbol: String,
+    pub market: StockMarketKind,
+    pub currency: String,
+    pub lots: u32,
+    pub shares: u64,
+    pub avg_entry_price: f64,
+    pub last_price: f64,
+    pub unrealized_pnl: f64,
+    pub stop_loss: Option<f64>,
+    pub take_profit: Option<f64>,
+}
+
+/// Stock buy/sell order submission payload.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockOrderRequest {
+    pub symbol: String,
+    pub side: OrderSide,
+    pub lots: u32,
+    pub price_per_share: f64,
+    pub stop_loss: Option<f64>,
+    pub take_profit: Option<f64>,
+}
+
+/// Executed stock order confirmation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockOrderFill {
+    pub order_id: String,
+    pub broker: StockBrokerProvider,
+    pub symbol: String,
+    pub market: StockMarketKind,
+    pub currency: String,
+    pub side: OrderSide,
+    pub lots: u32,
+    pub shares: u64,
+    pub price_per_share: f64,
+    pub gross_amount: f64,
+    pub broker_fee: f64,
+    pub net_amount: f64,
+    pub realized_pnl: f64,
+    pub timestamp_ms: i64,
+}
+
+/// Persisted snapshot of the stock/equity portfolio (IDR for BEI/IDX + USD for Global stocks).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StockPortfolioSnapshot {
+    pub cash_idr: f64,
+    pub cash_usd: f64,
+    pub realized_pnl_idr: f64,
+    pub realized_pnl_usd: f64,
+    pub positions: Vec<StockPosition>,
+    pub recent_fills: Vec<StockOrderFill>,
+}
+
+impl Default for StockPortfolioSnapshot {
+    fn default() -> Self {
+        Self {
+            cash_idr: 100_000_000.0,
+            cash_usd: 10_000.0,
+            realized_pnl_idr: 0.0,
+            realized_pnl_usd: 0.0,
+            positions: Vec::new(),
+            recent_fills: Vec::new(),
+        }
+    }
+}
+
 /// Complete configuration for the bot agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BotConfig {
@@ -585,6 +761,8 @@ pub struct BotConfig {
     pub telegram: TelegramConfig,
     #[serde(default)]
     pub market_intel: MarketIntelConfig,
+    #[serde(default)]
+    pub stock_broker: StockBrokerConfig,
 }
 
 impl Default for BotConfig {
@@ -602,6 +780,7 @@ impl Default for BotConfig {
             exchange: ExchangeCredentialsConfig::default(),
             telegram: TelegramConfig::default(),
             market_intel: MarketIntelConfig::default(),
+            stock_broker: StockBrokerConfig::default(),
         }
     }
 }
@@ -649,6 +828,8 @@ pub struct BotState {
     pub pending_order: Option<PendingOrderProposal>,
     #[serde(default)]
     pub skill_knowledge: SkillKnowledgeBase,
+    #[serde(default)]
+    pub stock_portfolio: StockPortfolioSnapshot,
 }
 
 impl BotState {
@@ -671,6 +852,11 @@ impl BotState {
             recent_fills: Vec::new(),
             pending_order: None,
             skill_knowledge: SkillKnowledgeBase::default(),
+            stock_portfolio: StockPortfolioSnapshot {
+                cash_idr: cfg.stock_broker.initial_cash_idr,
+                cash_usd: cfg.stock_broker.initial_cash_usd,
+                ..StockPortfolioSnapshot::default()
+            },
         }
     }
 }

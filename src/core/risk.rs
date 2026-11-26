@@ -1,6 +1,7 @@
 use crate::core::domain::{
     AccountSnapshot, BotConfig, BotState, ConfigCheckItem, DomainError, ExecutionMode,
-    PositionSide, PositionSizing, ProbabilityAssessment, RiskConfig, SizingMode,
+    IdxLotSizing, OrderSide, PositionSide, PositionSizing, ProbabilityAssessment, RiskConfig,
+    SizingMode, StockBrokerConfig, StockMarketKind,
 };
 
 /// Computes ATR-based Stop-Loss and Take-Profit prices for a given entry price and position side.
@@ -554,6 +555,70 @@ pub fn validate_config_requirements(
     checks
 }
 
+/// Calculates BEI/IDX Lot sizing (1 Lot = 100 lembar saham, IDR currency, 0.15% buy / 0.25% sell fee)
+/// or US/Global share sizing (1 unit = 1 share, USD currency).
+///
+/// # How to use
+/// Call before placing a stock order or displaying order cost estimates in CLI/GUI/Telegram.
+pub fn calculate_idx_lot_sizing(
+    symbol: &str,
+    lots: u32,
+    price_per_share: f64,
+    side: OrderSide,
+    broker_cfg: &StockBrokerConfig,
+) -> Result<IdxLotSizing, DomainError> {
+    let clean_symbol = symbol.trim().to_uppercase();
+    if clean_symbol.is_empty() {
+        return Err(DomainError::InvalidConfig {
+            field: "symbol",
+            reason: "stock symbol must not be empty".to_string(),
+        });
+    }
+    if lots == 0 {
+        return Err(DomainError::InvalidConfig {
+            field: "lots",
+            reason: "stock order lots must be >= 1".to_string(),
+        });
+    }
+    if price_per_share <= 0.0 {
+        return Err(DomainError::InvalidConfig {
+            field: "price_per_share",
+            reason: "stock price_per_share must be positive".to_string(),
+        });
+    }
+
+    let market = StockMarketKind::from_symbol(&clean_symbol);
+    let shares_per_lot = match market {
+        StockMarketKind::Idx => broker_cfg.lot_size_shares.max(1) as u64,
+        StockMarketKind::UsGlobal => 1u64,
+    };
+    let shares = (lots as u64) * shares_per_lot;
+    let gross_amount = (shares as f64) * price_per_share;
+
+    let fee_pct = match (market, side) {
+        (StockMarketKind::Idx, OrderSide::Buy) => broker_cfg.idx_buy_fee_pct.max(0.0),
+        (StockMarketKind::Idx, OrderSide::Sell) => broker_cfg.idx_sell_fee_pct.max(0.0),
+        (StockMarketKind::UsGlobal, _) => 0.0005, // 5 bps standard US broker fee buffer
+    };
+    let broker_fee = ((gross_amount * fee_pct) * 100.0).round() / 100.0;
+    let total_cost_with_fee = match side {
+        OrderSide::Buy => gross_amount + broker_fee,
+        OrderSide::Sell => (gross_amount - broker_fee).max(0.0),
+    };
+
+    Ok(IdxLotSizing {
+        symbol: clean_symbol,
+        market,
+        currency: market.currency().to_string(),
+        lots,
+        shares,
+        price_per_share,
+        gross_amount,
+        broker_fee,
+        total_cost_with_fee,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -792,5 +857,37 @@ mod tests {
         let bad_checks = validate_config_requirements(&bad_cfg, false, false, false);
         let failed_count = bad_checks.iter().filter(|c| !c.passed).count();
         assert!(failed_count >= 5);
+    }
+
+    #[test]
+    fn should_calculate_idx_lot_sizing_with_indonesian_and_us_rules() {
+        let cfg = StockBrokerConfig::default();
+
+        // 1. BEI/IDX stock (BBCA.JK): 10 Lots = 1,000 shares @ Rp 9,950 = Rp 9,950,000 + 0.15% buy fee (Rp 14,925)
+        let buy_idx =
+            calculate_idx_lot_sizing("BBCA.JK", 10, 9_950.0, OrderSide::Buy, &cfg).unwrap();
+        assert_eq!(buy_idx.market, StockMarketKind::Idx);
+        assert_eq!(buy_idx.currency, "IDR");
+        assert_eq!(buy_idx.shares, 1_000);
+        assert!((buy_idx.gross_amount - 9_950_000.0).abs() < 1e-6);
+        assert!((buy_idx.broker_fee - 14_925.0).abs() < 1e-6);
+        assert!((buy_idx.total_cost_with_fee - 9_964_925.0).abs() < 1e-6);
+
+        // 2. BEI/IDX sell: 0.25% sell fee deducted from gross proceeds
+        let sell_idx =
+            calculate_idx_lot_sizing("BBCA.JK", 10, 10_200.0, OrderSide::Sell, &cfg).unwrap();
+        assert!((sell_idx.broker_fee - 25_500.0).abs() < 1e-6);
+        assert!((sell_idx.total_cost_with_fee - (10_200_000.0 - 25_500.0)).abs() < 1e-6);
+
+        // 3. US/Global stock (NVDA): 5 units = 5 shares in USD
+        let buy_us = calculate_idx_lot_sizing("NVDA", 5, 140.0, OrderSide::Buy, &cfg).unwrap();
+        assert_eq!(buy_us.market, StockMarketKind::UsGlobal);
+        assert_eq!(buy_us.currency, "USD");
+        assert_eq!(buy_us.shares, 5);
+
+        // 4. Invalid inputs
+        assert!(calculate_idx_lot_sizing("", 1, 100.0, OrderSide::Buy, &cfg).is_err());
+        assert!(calculate_idx_lot_sizing("BBCA.JK", 0, 100.0, OrderSide::Buy, &cfg).is_err());
+        assert!(calculate_idx_lot_sizing("BBCA.JK", 1, 0.0, OrderSide::Buy, &cfg).is_err());
     }
 }
