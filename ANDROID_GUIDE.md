@@ -1,6 +1,81 @@
-# Panduan Lengkap Menjalankan `trade-bot` 24 Jam di Android & iPhone
+# Panduan Lengkap Build & Jalankan `trade-bot` di Android (`.apk` Mandiri & Termux 24/7) serta iPhone
 
-Dokumen ini menjelaskan langkah-demi-langkah cara menjadikan **HP Android** sebagai server trading 24 jam hemat listrik (tanpa perlu root) menggunakan **Termux**, serta cara menginstal Dashboard Web App ke layar utama **Android (Chrome)** maupun **iPhone (Safari iOS)**.
+Dokumen ini menjelaskan cara mem-build, men-sign, dan menginstal **Native Android `.apk` (`dist/android-apk/TradeBot-Fincept.apk`)** yang berjalan 100% mandiri di HP Android tanpa laptop, cara menjalankan daemon 24 jam penuh menggunakan **Termux**, serta cara menginstal Web App di **iPhone (Safari iOS)**.
+
+---
+
+## Bagian 0: Cara Build, Sign & Install Native Android `.apk` (`TradeBot-Fincept.apk`)
+
+Aplikasi `trade-bot` menyediakan generator `.apk` otomatis di dalam perintah `package-app`. File **`dist/android-apk/TradeBot-Fincept.apk`** yang dihasilkan memiliki **3 lapis eksekusi mandiri di HP Android tanpa laptop**:
+1. **Embedded Native ARM64 Binary (`lib/arm64-v8a/libtradebot.so`):** Saat `.apk` dibuka di HP, `MainActivity` otomatis menjalankan binary Rust `libtradebot.so` di background HP (`127.0.0.1:8787`).
+2. **Built-in On-Device Quant Engine:** Mesin analisa saham (Bloomberg + PasarDana + Fintech), simulasi portofolio Lot BEI (`1 Lot = 100 Lembar`), dan siklus `Tick` yang berjalan langsung di dalam aplikasi `.apk`.
+3. **Termux 24H Bridge (`127.0.0.1:8787`):** Otomatis tersambung ke daemon Termux lokal di HP yang sama jika Anda menyalakan mode 24 jam tahan layar mati.
+
+### Langkah 0.1 — Prasyarat Build `.apk` di Mac / Linux Dev (Sekali Saja)
+
+Pastikan ketiga komponen berikut sudah terpasang di mesin dev Anda:
+1. **Java JDK (minimal Java 11+):**
+   ```bash
+   javac -version
+   keytool -help
+   ```
+2. **Android SDK (`build-tools` & `platforms`):**
+   Terpasang di `~/Library/Android/sdk` (macOS) atau `$ANDROID_HOME`:
+   - `build-tools/34.0.0` (`aapt2`, `d8`, `zipalign`, `apksigner`)
+   - `platforms/android-34/android.jar`
+   ```bash
+   # Jika belum ada, install lewat sdkmanager:
+   ~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+   ```
+3. **Android NDK + Target Rust ARM64 (Untuk Membundel `libtradebot.so` ke Dalam `.apk`):**
+   ```bash
+   brew install --cask android-ndk
+   rustup target add aarch64-linux-android
+   ```
+
+### Langkah 0.2 — Perintah Build `.apk` (Otomatis Compile + Bundle + Zipalign + Sign)
+
+#### A. Build Cepat `.apk` (Jika Binary ARM64 Sudah Ada)
+Cukup jalankan 1 perintah:
+```bash
+cargo run -- package-app
+```
+
+#### B. Build Penuh `.apk` (Cross-Compile Ulang Kode Rust Terbaru ke ARM64 + Buat `.apk`)
+Jika Anda baru saja mengubah kode Rust di `src/` dan ingin memperbarui binary `libtradebot.so` sekaligus UI di dalam `.apk`:
+```bash
+NDK_BIN="/opt/homebrew/Caskroom/android-ndk/30/AndroidNDK16248370.app/Contents/NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin" \
+CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android28-clang" \
+AR_aarch64_linux_android="$NDK_BIN/llvm-ar" \
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android28-clang" \
+cargo build --release --target aarch64-linux-android && cargo run -- package-app
+```
+> **Catatan:** Jika Anda menggunakan `cargo-ndk`, perintah cross-compile di atas juga dapat disingkat menjadi:
+> ```bash
+> cargo ndk -t arm64-v8a build --release && cargo run -- package-app
+> ```
+
+### Langkah 0.3 — Verifikasi Isi & Signature `.apk`
+
+Setelah perintah di atas selesai, file `.apk` siap di **`dist/android-apk/TradeBot-Fincept.apk`**. Anda dapat memverifikasinya dengan:
+```bash
+# 1. Cek isi file di dalam APK (pastikan ada assets/index.html, classes.dex, dan lib/arm64-v8a/libtradebot.so)
+unzip -l dist/android-apk/TradeBot-Fincept.apk
+
+# 2. Verifikasi tanda tangan kriptografi APK Signature Scheme v2 & v3
+~/Library/Android/sdk/build-tools/34.0.0/apksigner verify -v dist/android-apk/TradeBot-Fincept.apk
+```
+
+### Langkah 0.4 — Cara Install `TradeBot-Fincept.apk` ke HP Android
+
+- **Cara 1 (Tanpa Kabel — Via Telegram / WhatsApp / Google Drive):**
+  1. Kirim file `dist/android-apk/TradeBot-Fincept.apk` ke HP Android Anda.
+  2. Ketuk file `TradeBot-Fincept.apk` di HP lalu pilih **Install** (aktifkan *Allow from this source* / *Tetap instal* jika diminta oleh Android).
+  3. Buka aplikasi **TradeBot Fincept** di HP — bot langsung berjalan mandiri tanpa laptop!
+- **Cara 2 (Via Kabel USB / ADB):**
+  ```bash
+  ~/Library/Android/sdk/platform-tools/adb install -r dist/android-apk/TradeBot-Fincept.apk
+  ```
 
 ---
 

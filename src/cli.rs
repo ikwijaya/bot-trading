@@ -3105,6 +3105,24 @@ pub fn build_signed_android_apk(
     std::fs::write(assets_dir.join("manifest.json"), build_pwa_manifest_json())
         .map_err(|e| format!("Failed to write assets/manifest.json: {}", e))?;
 
+    let readme_apk = "# Panduan Build & Install `TradeBot-Fincept.apk`\n\n\
+        ## 1. Cara Build Ulang `.apk` dari Root Project\n\
+        ```bash\n\
+        # Build cepat APK:\n\
+        cargo run -- package-app\n\n\
+        # Build penuh (Cross-compile ulang Rust ARM64 + Package APK):\n\
+        NDK_BIN=\"/opt/homebrew/Caskroom/android-ndk/30/AndroidNDK16248370.app/Contents/NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin\" \\\n\
+        CC_aarch64_linux_android=\"$NDK_BIN/aarch64-linux-android28-clang\" \\\n\
+        AR_aarch64_linux_android=\"$NDK_BIN/llvm-ar\" \\\n\
+        CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=\"$NDK_BIN/aarch64-linux-android28-clang\" \\\n\
+        cargo build --release --target aarch64-linux-android && cargo run -- package-app\n\
+        ```\n\n\
+        ## 2. Cara Install ke HP Android\n\
+        - Kirim file `TradeBot-Fincept.apk` di folder ini ke HP Android Anda (via Telegram/WhatsApp/USB) lalu ketuk **Install**.\n\
+        - Atau via ADB: `~/Library/Android/sdk/platform-tools/adb install -r dist/android-apk/TradeBot-Fincept.apk`\n\n\
+        Lihat panduan lengkap di `ANDROID_GUIDE.md` pada root repository.\n";
+    let _ = std::fs::write(apk_dir.join("README-APK.md"), readme_apk);
+
     let tools = resolve_android_sdk_tools().ok_or_else(|| {
         "Android SDK build-tools (aapt2, d8, zipalign, apksigner) tidak ditemukan di ANDROID_HOME / ~/Library/Android/sdk.".to_string()
     })?;
