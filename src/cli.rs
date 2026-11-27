@@ -966,35 +966,45 @@ pub fn build_desktop_dashboard_html() -> String {
 <title>FINCEPT-MODE // Trade-Bot Desktop App — AI Equity & Futures Research Terminal</title>
 <style>
   :root {
-    --bg:#06080d;
-    --panel:#0b0f17;
-    --panel-alt:#101624;
-    --border:#1e293b;
+    --bg:#090d16;
+    --panel:#111827;
+    --panel-alt:#172033;
+    --m3-surface-high:#1e293b;
+    --m3-primary:#6366f1;
+    --m3-primary-soft:rgba(99,102,241,0.18);
+    --border:#26334d;
     --border-amber:rgba(245,158,11,0.45);
-    --text:#e2e8f0;
-    --muted:#64748b;
+    --text:#f8fafc;
+    --muted:#94a3b8;
     --amber:#f59e0b;
     --amber-bright:#fbbf24;
     --cyan:#38bdf8;
-    --green:#22c55e;
-    --red:#ef4444;
+    --green:#10b981;
+    --red:#f43f5e;
+    --radius-lg:20px;
+    --radius-md:14px;
+    --radius-pill:999px;
     --mono:"JetBrains Mono","SFMono-Regular",Menlo,Monaco,Consolas,monospace;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   }
-  * { box-sizing:border-box; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body {
     margin:0;
     background:var(--bg);
     color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    font-size:13px;
-    padding-bottom:58px;
+    font-family:var(--sans);
+    font-size:13.5px;
+    padding-bottom:92px;
+    overflow-x:hidden;
   }
-  /* Top Terminal Header & Command Bar */
+  /* Flutter Material 3 Top AppBar & Search Pill */
   .top-shell {
     position:sticky;
     top:0;
     z-index:50;
-    background:#04060a;
+    background:rgba(9,13,22,0.92);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
     border-bottom:1px solid var(--border);
   }
   header {
@@ -1003,143 +1013,217 @@ pub fn build_desktop_dashboard_html() -> String {
     justify-content:space-between;
     align-items:center;
     gap:10px;
-    padding:8px 14px;
-    border-bottom:1px solid #131b2e;
+    padding:10px 16px;
   }
   .brand {
     display:flex;
     align-items:center;
-    gap:10px;
-    font-family:var(--mono);
+    gap:8px;
     font-weight:700;
-    font-size:14px;
-    color:var(--amber-bright);
-    letter-spacing:0.4px;
+    font-size:15px;
+    color:var(--text);
+    letter-spacing:-0.2px;
   }
   .brand-tag {
-    background:rgba(245,158,11,0.16);
-    color:var(--amber-bright);
-    border:1px solid var(--amber);
-    padding:2px 7px;
-    border-radius:4px;
-    font-size:11px;
+    background:linear-gradient(135deg,#6366f1,#38bdf8);
+    color:#ffffff;
+    padding:3px 9px;
+    border-radius:var(--radius-pill);
+    font-size:10.5px;
+    font-weight:800;
+    letter-spacing:0.4px;
   }
   .cmd-wrap {
     flex:1;
-    min-width:260px;
+    min-width:220px;
     max-width:560px;
     display:flex;
     align-items:center;
-    background:#090d16;
-    border:1px solid var(--border-amber);
-    border-radius:5px;
-    padding:2px 6px;
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:var(--radius-pill);
+    padding:3px 6px 3px 12px;
+    transition:border-color 0.18s,box-shadow 0.18s;
+  }
+  .cmd-wrap:focus-within {
+    border-color:var(--m3-primary);
+    box-shadow:0 0 0 3px var(--m3-primary-soft);
   }
   .cmd-prefix {
     font-family:var(--mono);
-    color:var(--amber);
+    color:var(--cyan);
     font-weight:700;
     font-size:12px;
-    padding:0 6px;
+    padding-right:6px;
   }
   #cmdInput {
     border:none;
     background:transparent;
-    color:var(--amber-bright);
-    font-family:var(--mono);
-    font-size:12px;
+    color:var(--text);
+    font-family:var(--sans);
+    font-size:13px;
     width:100%;
-    padding:5px 4px;
+    padding:6px 4px;
     outline:none;
   }
   .btn-go {
-    background:var(--amber);
-    color:#05070b;
+    background:var(--m3-primary);
+    color:#ffffff;
     border:none;
-    font-family:var(--mono);
-    font-weight:800;
-    font-size:11px;
-    padding:4px 10px;
-    border-radius:3px;
+    font-weight:700;
+    font-size:11.5px;
+    padding:6px 14px;
+    border-radius:var(--radius-pill);
     cursor:pointer;
+    min-height:32px;
   }
   .badge {
-    font-family:var(--mono);
-    padding:4px 10px;
-    border-radius:4px;
+    font-family:var(--sans);
+    padding:5px 12px;
+    border-radius:var(--radius-pill);
     font-weight:700;
-    font-size:11px;
+    font-size:11.5px;
   }
-  .badge.run { background:rgba(34,197,94,0.16); color:var(--green); border:1px solid var(--green); }
-  .badge.stop { background:rgba(100,116,139,0.18); color:var(--muted); border:1px solid var(--muted); }
-  /* Six Desks Navigation Bar */
-  .desk-nav {
+  .badge.run { background:rgba(16,185,129,0.18); color:#34d399; border:1px solid rgba(16,185,129,0.45); }
+  .badge.stop { background:rgba(148,163,184,0.15); color:var(--muted); border:1px solid rgba(148,163,184,0.3); }
+  /* Horizontal Scrollable Watchlist FilterChips (Mobile & Web) */
+  .chip-strip {
     display:flex;
-    flex-wrap:wrap;
-    gap:4px;
-    padding:6px 14px;
-    background:#070a12;
-    border-bottom:1px solid var(--border);
+    gap:8px;
+    overflow-x:auto;
+    padding:6px 16px 10px 16px;
+    scrollbar-width:none;
+  }
+  .chip-strip::-webkit-scrollbar { display:none; }
+  .m3-chip {
+    flex:0 0 auto;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:6px 13px;
+    border-radius:var(--radius-pill);
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+    transition:0.15s;
+  }
+  .m3-chip:hover, .m3-chip:active {
+    background:var(--m3-primary-soft);
+    border-color:var(--m3-primary);
+    color:#c7d2fe;
+  }
+  .m3-chip small { color:var(--amber-bright); font-size:10px; font-weight:700; }
+  /* Desktop Left NavigationRail (Flutter AdaptiveScaffold) */
+  .m3-nav-rail {
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:var(--radius-lg);
+    padding:10px 6px;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    height:fit-content;
+    position:sticky;
+    top:116px;
   }
   .desk-tab {
-    font-family:var(--mono);
+    font-family:var(--sans);
     font-size:11px;
-    padding:5px 10px;
-    border-radius:4px;
-    background:#0e1422;
-    color:#94a3b8;
-    border:1px solid #1b2438;
+    font-weight:600;
+    padding:8px 4px;
+    border-radius:14px;
+    background:transparent;
+    color:var(--muted);
+    border:1px solid transparent;
     cursor:pointer;
-    transition:0.12s;
+    transition:0.15s;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    text-align:center;
+    min-height:58px;
   }
-  .desk-tab:hover { color:var(--amber-bright); border-color:var(--amber); }
+  .desk-tab .rail-icon {
+    font-size:17px;
+    padding:3px 14px;
+    border-radius:var(--radius-pill);
+    transition:background 0.2s;
+  }
+  .desk-tab:hover { color:var(--text); background:var(--panel-alt); }
   .desk-tab.active {
-    background:rgba(245,158,11,0.18);
-    color:var(--amber-bright);
-    border-color:var(--amber);
+    color:#ffffff;
     font-weight:700;
   }
-  .fkey { color:var(--amber); margin-right:4px; font-weight:700; }
-  /* Action Toolbar */
+  .desk-tab.active .rail-icon {
+    background:var(--m3-primary-soft);
+    color:#a5b4fc;
+  }
+  .fkey { display:none; }
+  /* Material 3 Hero Equity Card inside Bento Grid */
+  .m3-hero-card {
+    background:linear-gradient(135deg,#172036 0%,#0f172a 55%,#1e1b4b 100%);
+    border:1px solid rgba(99,102,241,0.45);
+  }
+  .hero-kpis {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    margin-bottom:14px;
+    padding:12px;
+    background:rgba(9,13,22,0.55);
+    border:1px solid rgba(99,102,241,0.25);
+    border-radius:var(--radius-md);
+  }
+  .kpi-block { min-width:0; }
+  .kpi-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:4px; }
+  .kpi-val { font-size:19px; font-weight:800; color:#ffffff; letter-spacing:-0.3px; }
+  .kpi-sub { font-size:11px; color:var(--amber-bright); font-weight:600; margin-top:3px; }
+  /* Action Toolbar (Touch-Friendly Material 3 Pill Buttons) */
   .toolbar {
     display:flex;
     flex-wrap:wrap;
-    gap:6px;
-    padding:8px 14px;
-    background:#080c15;
-    border-bottom:1px solid var(--border);
+    gap:8px;
   }
   button {
     cursor:pointer;
     border:1px solid var(--border);
-    background:#111827;
+    background:var(--panel-alt);
     color:var(--text);
-    padding:6px 11px;
-    border-radius:4px;
-    font-family:var(--mono);
+    padding:9px 14px;
+    min-height:40px;
+    border-radius:var(--radius-pill);
+    font-family:var(--sans);
     font-weight:600;
-    font-size:11px;
-    transition:0.12s;
+    font-size:12px;
+    transition:transform 0.1s,background 0.15s,border-color 0.15s;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:5px;
   }
-  button:hover { border-color:var(--amber); color:var(--amber-bright); }
-  button.primary { background:#172554; border-color:var(--cyan); color:#e0f2fe; }
-  button.amber { background:rgba(245,158,11,0.2); border-color:var(--amber); color:var(--amber-bright); }
-  button.success { background:#052e16; border-color:var(--green); color:#bbf7d0; }
-  button.danger { background:#450a0a; border-color:var(--red); color:#fecaca; }
-  /* Workstation Main Layout: Left Desks + Right Market Pulse Rail */
+  button:active { transform:scale(0.97); }
+  button:hover { border-color:var(--m3-primary); }
+  button.primary { background:var(--m3-primary); border-color:var(--m3-primary); color:#ffffff; }
+  button.amber { background:linear-gradient(135deg,#f59e0b,#d97706); border-color:#fbbf24; color:#090d16; font-weight:700; }
+  button.success { background:rgba(16,185,129,0.2); border-color:var(--green); color:#6ee7b7; font-weight:700; }
+  button.danger { background:rgba(244,63,94,0.18); border-color:var(--red); color:#fda4af; font-weight:700; }
+  /* Workstation 3-Column AdaptiveScaffold: Left Rail + Center 2-Col Bento Grid + Right Watchlist */
   .workstation {
     display:grid;
-    grid-template-columns:1fr 300px;
-    gap:10px;
-    padding:10px 14px;
-  }
-  @media (max-width: 1024px) {
-    .workstation { grid-template-columns:1fr; }
+    grid-template-columns:78px 1fr 290px;
+    gap:14px;
+    padding:14px 16px;
+    align-items:start;
   }
   .grid {
     display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(360px,1fr));
-    gap:10px;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:14px;
     align-content:start;
     align-items:stretch;
   }
@@ -1149,45 +1233,53 @@ pub fn build_desktop_dashboard_html() -> String {
   .card {
     background:var(--panel);
     border:1px solid var(--border);
-    border-top:2px solid #28354f;
-    border-radius:6px;
-    padding:12px;
+    border-radius:var(--radius-lg);
+    padding:16px;
     display:flex;
     flex-direction:column;
     min-width:0;
     height:100%;
+    box-shadow:0 6px 18px -4px rgba(0,0,0,0.35);
   }
   .grid.single-desk .card {
-    min-height:calc(100vh - 210px);
+    min-height:calc(100vh - 230px);
   }
-  .card.amber-top { border-top-color:var(--amber); }
+  .card.amber-top { border-color:rgba(99,102,241,0.45); }
   .card h2 {
-    margin:0 0 10px 0;
-    font-family:var(--mono);
-    font-size:12px;
-    text-transform:uppercase;
-    letter-spacing:0.5px;
-    color:var(--amber-bright);
+    margin:0 0 12px 0;
+    font-family:var(--sans);
+    font-size:14px;
+    font-weight:700;
+    color:#ffffff;
     border-bottom:1px solid var(--border);
-    padding-bottom:6px;
+    padding-bottom:10px;
     display:flex;
     justify-content:space-between;
     align-items:center;
+    gap:8px;
   }
-  .card h2 span.desk-code { color:var(--muted); font-size:10px; }
+  .card h2 span.desk-code {
+    color:#a5b4fc;
+    background:var(--m3-primary-soft);
+    padding:3px 9px;
+    border-radius:var(--radius-pill);
+    font-family:var(--mono);
+    font-size:10.5px;
+    flex-shrink:0;
+  }
   pre {
-    background:#04070d;
-    border:1px solid #162033;
-    border-radius:4px;
-    padding:9px;
+    background:#070a12;
+    border:1px solid #1b253b;
+    border-radius:var(--radius-md);
+    padding:12px;
     overflow:auto;
     flex:1 1 auto;
     width:100%;
-    min-height:240px;
-    max-height:440px;
+    min-height:170px;
+    max-height:360px;
     font-family:var(--mono);
     font-size:11.5px;
-    line-height:1.45;
+    line-height:1.5;
     white-space:pre-wrap;
     overflow-wrap:anywhere;
     margin:0;
@@ -1196,82 +1288,169 @@ pub fn build_desktop_dashboard_html() -> String {
   .grid.single-desk pre {
     max-height:calc(100vh - 300px);
   }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
-  label { font-family:var(--mono); font-size:11px; color:#94a3b8; display:block; margin-bottom:3px; }
+  details.m3-details {
+    margin-top:10px;
+    background:#090d16;
+    border:1px solid #1b253b;
+    border-radius:var(--radius-md);
+    padding:8px 12px;
+  }
+  details.m3-details summary {
+    cursor:pointer;
+    font-weight:600;
+    font-size:12px;
+    color:#a5b4fc;
+    user-select:none;
+    outline:none;
+  }
+  details.m3-details pre {
+    margin-top:8px;
+    border:none;
+    padding:6px 0 0 0;
+    background:transparent;
+    min-height:140px;
+  }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  label { font-size:11.5px; font-weight:600; color:var(--muted); display:block; margin-bottom:5px; }
   input, select, textarea {
     width:100%;
-    background:#04070d;
+    background:var(--panel-alt);
     color:var(--text);
     border:1px solid var(--border);
-    border-radius:4px;
-    padding:6px 8px;
-    font-family:var(--mono);
-    font-size:12px;
+    border-radius:var(--radius-md);
+    padding:10px 12px;
+    font-family:var(--sans);
+    font-size:13.5px;
+    min-height:42px;
   }
-  input:focus, select:focus, textarea:focus { border-color:var(--amber); outline:none; }
-  /* Decision Scorecard Banner */
-  .verdict-bar {
+  input:focus, select:focus, textarea:focus {
+    border-color:var(--m3-primary);
+    box-shadow:0 0 0 3px var(--m3-primary-soft);
+    outline:none;
+  }
+  /* Lot Stepper Control */
+  .lot-stepper {
     display:flex;
-    flex-wrap:wrap;
+    align-items:center;
+    gap:6px;
+  }
+  .lot-stepper button {
+    width:42px;
+    min-width:42px;
+    padding:0;
+    border-radius:var(--radius-md);
+    font-size:16px;
+    font-weight:800;
+  }
+  .lot-stepper input { text-align:center; font-weight:700; }
+  /* Material 3 Visual Stock Scorecard & Stacked Progress Rows (Matches Wireframe 1:1) */
+  .verdict-bar {
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:var(--radius-md);
+    padding:12px;
+    margin-bottom:4px;
+  }
+  .verdict-header {
+    display:flex;
     justify-content:space-between;
     align-items:center;
     gap:8px;
-    background:var(--panel-alt);
-    border:1px solid var(--border);
-    border-left:4px solid var(--amber);
-    border-radius:4px;
-    padding:8px 10px;
-    margin-bottom:8px;
-    font-family:var(--mono);
+    flex-wrap:wrap;
+    margin-bottom:10px;
+    padding-bottom:8px;
+    border-bottom:1px solid rgba(255,255,255,0.06);
   }
-  .score-pills { display:flex; gap:6px; flex-wrap:wrap; font-size:11px; }
-  .pill { background:#060911; border:1px solid var(--border); padding:2px 7px; border-radius:3px; }
+  .score-pills { display:none; }
+  .m3-score-stack {
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    margin-bottom:12px;
+  }
+  .m3-score-row {
+    display:grid;
+    grid-template-columns:96px 1fr 44px;
+    align-items:center;
+    gap:10px;
+    font-size:12px;
+  }
+  .m3-score-label { color:var(--muted); font-weight:600; }
+  .m3-score-val { text-align:right; font-family:var(--mono); font-weight:700; color:#ffffff; }
+  .m3-progress {
+    height:8px;
+    background:#090d16;
+    border:1px solid #1e293b;
+    border-radius:var(--radius-pill);
+    overflow:hidden;
+  }
+  .m3-progress-fill {
+    height:100%;
+    width:78%;
+    background:linear-gradient(90deg,#6366f1,#10b981);
+    border-radius:var(--radius-pill);
+    transition:width 0.35s ease;
+  }
+  .m3-metric-box {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:6px 12px;
+    background:#090d16;
+    border:1px solid #1b253b;
+    border-radius:10px;
+    padding:9px 12px;
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:#e2e8f0;
+  }
+  .m3-metric-box span.m-lbl { color:var(--muted); }
   /* Right Market Pulse Rail */
   .pulse-rail {
     background:var(--panel);
     border:1px solid var(--border);
-    border-top:2px solid var(--amber);
-    border-radius:6px;
-    padding:12px;
+    border-radius:var(--radius-lg);
+    padding:16px;
     height:fit-content;
   }
   .pulse-rail h3 {
-    margin:0 0 8px 0;
-    font-family:var(--mono);
-    font-size:12px;
-    color:var(--amber-bright);
+    margin:0 0 10px 0;
+    font-size:13px;
+    font-weight:700;
+    color:#ffffff;
     border-bottom:1px solid var(--border);
-    padding-bottom:6px;
+    padding-bottom:8px;
   }
   .wl-item {
     display:flex;
     justify-content:space-between;
     align-items:center;
-    padding:6px 8px;
-    border-bottom:1px solid #141d2f;
-    font-family:var(--mono);
-    font-size:11.5px;
+    padding:9px 10px;
+    border-radius:10px;
+    margin-bottom:4px;
+    background:var(--panel-alt);
+    font-size:12.5px;
     cursor:pointer;
+    transition:0.15s;
   }
-  .wl-item:hover { background:#111a2e; }
+  .wl-item:hover { background:var(--m3-surface-high); }
   .wl-sym { font-weight:700; color:#f8fafc; }
-  .wl-tag { font-size:10px; color:var(--amber); border:1px solid rgba(245,158,11,0.35); padding:1px 5px; border-radius:3px; }
-  /* Bottom Ticker & Status Bar */
+  .wl-tag { font-size:10.5px; color:#c7d2fe; background:var(--m3-primary-soft); padding:2px 8px; border-radius:var(--radius-pill); font-weight:600; }
+  /* Desktop Bottom Ticker Strip */
   .bottom-bar {
     position:fixed;
     bottom:0;
     left:0;
     right:0;
-    z-index:60;
-    background:#04060a;
+    z-index:55;
+    background:rgba(9,13,22,0.95);
     border-top:1px solid var(--border);
     font-family:var(--mono);
   }
   .ticker-strip {
-    padding:4px 14px;
+    padding:4px 16px;
     font-size:11px;
     color:var(--amber-bright);
-    background:#080b12;
+    background:#070a12;
     border-bottom:1px solid #131b2e;
     white-space:nowrap;
     overflow:hidden;
@@ -1281,19 +1460,79 @@ pub fn build_desktop_dashboard_html() -> String {
     display:flex;
     justify-content:space-between;
     align-items:center;
-    padding:4px 14px;
+    padding:5px 16px;
     font-size:11px;
-    color:#94a3b8;
+    color:var(--muted);
   }
-  #toast {
-    margin:8px 14px 0 14px;
-    padding:8px 12px;
-    border-radius:4px;
-    background:#172033;
-    border-left:4px solid var(--amber);
-    font-family:var(--mono);
+  /* Flutter Material 3 Mobile Bottom NavigationBar */
+  .m3-bottom-nav {
     display:none;
-    font-size:12px;
+    position:fixed;
+    bottom:0;
+    left:0;
+    right:0;
+    z-index:70;
+    background:rgba(15,23,42,0.96);
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    border-top:1px solid var(--border);
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px)) 8px;
+    justify-content:space-around;
+    align-items:center;
+  }
+  .m3-nav-item {
+    flex:1;
+    background:transparent;
+    border:none;
+    color:var(--muted);
+    padding:4px 2px;
+    min-height:52px;
+    border-radius:14px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    font-size:11px;
+    font-weight:600;
+  }
+  .m3-nav-pill {
+    padding:3px 16px;
+    border-radius:var(--radius-pill);
+    font-size:16px;
+    line-height:1.2;
+    transition:background 0.2s;
+  }
+  .m3-nav-item.active { color:#ffffff; font-weight:700; }
+  .m3-nav-item.active .m3-nav-pill { background:var(--m3-primary-soft); color:#a5b4fc; }
+  #toast {
+    position:fixed;
+    top:72px;
+    right:16px;
+    left:16px;
+    max-width:460px;
+    margin:0 auto;
+    z-index:90;
+    padding:12px 16px;
+    border-radius:var(--radius-md);
+    background:#1e293b;
+    color:#ffffff;
+    border-left:4px solid var(--m3-primary);
+    box-shadow:0 10px 25px rgba(0,0,0,0.5);
+    display:none;
+    font-size:13px;
+    font-weight:600;
+  }
+  @media (max-width: 960px) {
+    .workstation { grid-template-columns:1fr; padding:10px 12px; }
+    .grid { grid-template-columns:1fr; }
+    .m3-nav-rail { display:none; }
+    .pulse-rail { display:none; }
+    .bottom-bar { display:none; }
+    .m3-bottom-nav { display:flex; }
+    .row { grid-template-columns:1fr; }
+    .cmd-wrap { order:3; min-width:100%; max-width:100%; }
+    #meta { display:none; }
   }
 </style>
 </head>
@@ -1302,118 +1541,180 @@ pub fn build_desktop_dashboard_html() -> String {
   <header>
     <div class="brand">
       <span class="brand-tag">FINCEPT-MODE</span>
-      <span>🤖 Trade-Bot Desktop App</span>
+      <span>🤖 TradeBot M3</span>
       <span id="meta" style="font-size:11px;color:var(--muted);font-weight:400;"></span>
     </div>
     <div class="cmd-wrap">
-      <span class="cmd-prefix">CMD&gt;</span>
-      <input id="cmdInput" placeholder="Ketik kode saham / perintah (mis. BBCA.JK, NVDA, TICK, F2) lalu tekan Enter..." onkeydown="if(event.key==='Enter')runCommandBar()" />
+      <span class="cmd-prefix">🔍</span>
+      <input id="cmdInput" placeholder="Cari BBCA.JK, BBRI.JK, NVDA... <GO>" onkeydown="if(event.key==='Enter')runCommandBar()" />
       <button class="btn-go" onclick="runCommandBar()">&lt;GO&gt;</button>
     </div>
-    <span id="statusBadge" class="badge stop">MEMUAT...</span>
+    <span id="statusBadge" class="badge run">🟢 On-Device HP</span>
   </header>
-  <nav class="desk-nav" id="deskNav">
-    <button class="desk-tab active" onclick="switchDesk('all',this)"><span class="fkey">[ALL]</span>00 WORKSTATION</button>
-    <button class="desk-tab" onclick="switchDesk('desk1',this)"><span class="fkey">[F1]</span>01 DASHBOARD</button>
-    <button class="desk-tab" onclick="switchDesk('desk2',this)"><span class="fkey">[F2]</span>02 EQUITY &amp; STOCK AI</button>
-    <button class="desk-tab" onclick="switchDesk('desk3',this)"><span class="fkey">[F3]</span>03 AGENTIC RESEARCH</button>
-    <button class="desk-tab" onclick="switchDesk('desk4',this)"><span class="fkey">[F4]</span>04 MARKETS &amp; EXECUTION</button>
-    <button class="desk-tab" onclick="switchDesk('desk5',this)"><span class="fkey">[F5]</span>05 MACRO &amp; SKILLS INTEL</button>
-    <button class="desk-tab" onclick="switchDesk('desk6',this)"><span class="fkey">[F6]</span>06 WORKSPACE &amp; CONFIG</button>
-  </nav>
-  <div class="toolbar">
-    <button class="amber" onclick="doAction('start')">▶ START DAEMON</button>
-    <button onclick="doAction('stop')">⏹ STOP DAEMON</button>
-    <button class="primary" onclick="doAction('tick_once')">⚡ TICK ONCE (EVALUATE)</button>
-    <button class="success" onclick="doAction('approve')">✅ APPROVE ORDER</button>
-    <button onclick="doAction('reject')">🚫 REJECT ORDER</button>
-    <button class="danger" onclick="doAction('panic_close')">🚨 PANIC CLOSE ALL</button>
-    <button onclick="openTermuxBridgeModal()">📱 TERMUX 24H BRIDGE</button>
+  <!-- Horizontal Scrollable Watchlist FilterChips (Mobile & Web) -->
+  <div class="chip-strip">
+    <div class="m3-chip" onclick="quickStock('BBCA.JK')"><span>(BBCA.JK)</span><small>IDX</small></div>
+    <div class="m3-chip" onclick="quickStock('BBRI.JK')"><span>(BBRI.JK)</span><small>IDX</small></div>
+    <div class="m3-chip" onclick="quickStock('BMRI.JK')"><span>(BMRI.JK)</span><small>IDX</small></div>
+    <div class="m3-chip" onclick="quickStock('TLKM.JK')"><span>(TLKM.JK)</span><small>IDX</small></div>
+    <div class="m3-chip" onclick="quickStock('ASII.JK')"><span>(ASII.JK)</span><small>IDX</small></div>
+    <div class="m3-chip" onclick="quickStock('NVDA')"><span>(NVDA)</span><small>US</small></div>
+    <div class="m3-chip" onclick="quickStock('AAPL')"><span>(AAPL)</span><small>US</small></div>
+    <div class="m3-chip" onclick="quickStock('BTCUSDT')"><span>(BTCUSDT)</span><small>PERP</small></div>
   </div>
 </div>
 
 <div id="toast"></div>
 
 <div class="workstation">
+  <!-- LEFT COLUMN: Flutter Material 3 NavigationRail (Desktop ≥ 960px) -->
+  <nav class="m3-nav-rail" id="deskNav">
+    <button class="desk-tab active" onclick="switchDesk('all',this)"><span class="rail-icon">🏠</span><span>All</span><span class="fkey">[ALL] 00 WORKSTATION</span></button>
+    <button class="desk-tab" onclick="switchDesk('desk1',this)"><span class="rail-icon">📊</span><span>Dash</span><span class="fkey">[F1] 01 DASHBOARD</span></button>
+    <button class="desk-tab" onclick="switchDesk('desk2',this)"><span class="rail-icon">📈</span><span>Saham</span><span class="fkey">[F2] 02 EQUITY &amp; STOCK AI</span></button>
+    <button class="desk-tab" onclick="switchDesk('desk4',this)"><span class="rail-icon">💼</span><span>Pos</span><span class="fkey">[F4] 04 MARKETS &amp; EXECUTION</span></button>
+    <button class="desk-tab" onclick="switchDesk('desk3',this)"><span class="rail-icon">🤖</span><span>Riset</span><span class="fkey">[F3] 03 AGENTIC RESEARCH</span></button>
+    <button class="desk-tab" onclick="switchDesk('desk6',this)"><span class="rail-icon">⚙️</span><span>Config</span><span class="fkey">[F6] 06 WORKSPACE &amp; CONFIG</span></button>
+  </nav>
+
+  <!-- CENTER COLUMN: 2-Column Bento Grid on Desktop / 1-Column Stack on Mobile -->
   <div class="grid" id="mainGrid">
-    <!-- DESK 02: EQUITY & STOCK AI (Bloomberg + PasarDana + Fintech) -->
+    <!-- CARD 1 (DESK 01): 💎 TOTAL EKUITAS & ENGINE STATUS -->
+    <div class="card m3-hero-card" data-desk="desk1">
+      <h2>
+        <span>💎 TOTAL EKUITAS &amp; ENGINE STATUS</span>
+        <span class="desk-code">DESK 01 // F1</span>
+      </h2>
+      <div class="hero-kpis">
+        <div class="kpi-block">
+          <div class="kpi-val" id="heroCashIdr">Rp 100.000.000</div>
+          <div class="kpi-label">Kas Saham BEI (IDR)</div>
+          <div class="kpi-sub" id="heroBrokerBadge">PAPER_IDX (1 Lot = 100 Lbr)</div>
+        </div>
+        <div class="kpi-block">
+          <div class="kpi-val" id="heroCashUsdt">1,000.00 USDT</div>
+          <div class="kpi-label">Saldo Futures</div>
+          <div class="kpi-sub" id="heroEngineMode">On-Device &amp; Termux Ready</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="amber" onclick="doAction('start')">▶ Start Bot</button>
+        <button class="primary" onclick="doAction('tick_once')">⚡ Tick</button>
+        <button onclick="doAction('stop')">⏹ Stop</button>
+        <button onclick="openTermuxBridgeModal()">📱 Termux</button>
+        <button class="success" onclick="doAction('approve')">✅ Approve</button>
+        <button onclick="doAction('reject')">🚫 Reject</button>
+        <button class="danger" onclick="doAction('panic_close')">🚨 Panic</button>
+      </div>
+      <details class="m3-details">
+        <summary>▾ Detail Status Akun &amp; Siklus Engine</summary>
+        <pre id="statusBox">Memuat status...</pre>
+      </details>
+    </div>
+
+    <!-- CARD 2 (DESK 02): 📈 ANALISA SAHAM AI • BBCA.JK -->
     <div class="card amber-top" data-desk="desk2">
       <h2>
-        <span>📰 Equity &amp; Stock Buy Decision (Bloomberg • PasarDana • Fintech)</span>
+        <span id="stockCardTitle">📈 ANALISA SAHAM AI • BBCA.JK</span>
         <span class="desk-code">DESK 02 // F2</span>
       </h2>
       <div class="row">
         <div>
-          <label>TICKER EMITEM / ASET</label>
+          <label>Emiten</label>
           <input id="stockSymbol" value="BBCA.JK" placeholder="BBCA.JK, BBRI.JK, TLKM.JK, NVDA..." />
         </div>
         <div>
-          <label>JUMLAH LOT (1 LOT BEI = 100 LEMBAR)</label>
-          <input id="stockLots" type="number" min="1" step="1" value="10" />
+          <label>Jumlah Lot (1 Lot = 100 Lbr)</label>
+          <div class="lot-stepper">
+            <button type="button" onclick="adjustLots(-1)">−</button>
+            <input id="stockLots" type="number" min="1" step="1" value="10" />
+            <button type="button" onclick="adjustLots(1)">+</button>
+          </div>
         </div>
       </div>
-      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-        <button class="amber" style="flex:1;" onclick="checkStock()">🔍 ANALISA KEPUTUSAN &lt;GO&gt;</button>
-        <button class="success" onclick="tradeStock('BUY')">🟢 BELI SAHAM (LOT)</button>
-        <button class="danger" onclick="tradeStock('SELL')">🔴 JUAL SAHAM (LOT)</button>
+      <div style="margin-bottom:8px;">
+        <button class="primary" style="width:100%;" onclick="checkStock()">🔍 Analisa Keputusan Beli</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <button class="success" onclick="tradeStock('BUY')">🟢 Beli (Lot)</button>
+        <button class="danger" onclick="tradeStock('SELL')">🔴 Jual (Lot)</button>
       </div>
       <div class="verdict-bar" id="verdictBar">
-        <span id="verdictBadge" style="font-weight:700;color:var(--amber-bright);">READY: Pilih saham &amp; tekan Analisa</span>
-        <div class="score-pills">
-          <span class="pill" id="pillTotal">Total: --/100</span>
-          <span class="pill" id="pillTech">Tech: --</span>
-          <span class="pill" id="pillFund">Fund: --</span>
-          <span class="pill" id="pillSent">Sent: --</span>
+        <div class="verdict-header">
+          <span id="verdictBadge" style="font-weight:800;font-size:13.5px;color:var(--green);">🟢 STRONG BUY (LAYAK BELI)</span>
+          <span id="pillTotal" style="font-family:var(--mono);font-weight:800;font-size:13.5px;color:#ffffff;">81.5/100</span>
+          <div class="score-pills">
+            <span class="pill" id="pillTech">Tech: 84.5</span>
+            <span class="pill" id="pillFund">Fund: 86.0</span>
+            <span class="pill" id="pillSent">Sent: 76.0</span>
+          </div>
+        </div>
+        <div class="m3-score-stack">
+          <div class="m3-score-row">
+            <span class="m3-score-label">Teknikal</span>
+            <div class="m3-progress"><div class="m3-progress-fill" id="barTech" style="width:84.5%;"></div></div>
+            <span class="m3-score-val" id="lblTech">84.5</span>
+          </div>
+          <div class="m3-score-row">
+            <span class="m3-score-label">Fundamental</span>
+            <div class="m3-progress"><div class="m3-progress-fill" id="barFund" style="width:86%;"></div></div>
+            <span class="m3-score-val" id="lblFund">86.0</span>
+          </div>
+          <div class="m3-score-row">
+            <span class="m3-score-label">Sentimen</span>
+            <div class="m3-progress"><div class="m3-progress-fill" id="barSent" style="width:76%;"></div></div>
+            <span class="m3-score-val" id="lblSent">76.0</span>
+          </div>
+        </div>
+        <div class="m3-metric-box" id="stockMetricBox">
+          <div><span class="m-lbl">Harga:</span> <strong id="m3PriceVal">Rp 9.850</strong></div>
+          <div><span class="m-lbl">SL:</span> <strong id="m3SlVal">Rp 9.560</strong></div>
+          <div><span class="m-lbl">TP   :</span> <strong id="m3TpVal">Rp 10.285</strong></div>
+          <div><span class="m-lbl">Valuasi:</span> <strong id="m3PerVal">PER 18.2x</strong></div>
         </div>
       </div>
-      <pre id="stockDecisionBox">Masukkan kode saham (mis. BBCA.JK) lalu klik [🔍 ANALISA KEPUTUSAN BELI &lt;GO&gt;] atau pilih dari Watchlist di kanan.</pre>
+      <details class="m3-details">
+        <summary>▾ Detail Riset Bloomberg &amp; PasarDana</summary>
+        <pre id="stockDecisionBox">Memuat analisa keputusan beli saham...</pre>
+      </details>
     </div>
 
-    <!-- DESK 01: DASHBOARD STATUS & ACCOUNT BOOK -->
-    <div class="card" data-desk="desk1">
-      <h2>
-        <span>📊 Account Book, Risk Engine &amp; Cycle Status</span>
-        <span class="desk-code">DESK 01 // F1</span>
-      </h2>
-      <pre id="statusBox">Memuat status...</pre>
-    </div>
-
-    <!-- DESK 03: AGENTIC AI RESEARCH (/query) -->
-    <div class="card amber-top" data-desk="desk3">
-      <h2>
-        <span>🤖 Agentic AI Research Desk (/query • Context-Aware)</span>
-        <span class="desk-code">DESK 03 // F3</span>
-      </h2>
-      <textarea id="aiQuestion" rows="3" placeholder="Tanyakan analisa mendalam (mis: Apakah BBCA.JK layak dibeli? Kenapa siklus terakhir hold? Bagaimana risiko portofolio saat ini?)..."></textarea>
-      <div style="margin-top:8px;margin-bottom:8px;display:flex;gap:6px;">
-        <button class="amber" onclick="askAi()">🤖 RUN AGENTIC RESEARCH &lt;GO&gt;</button>
-        <button onclick="document.getElementById('aiQuestion').value='Analisa posisi terbuka, learned skills, dan rekomendasi risiko saat ini';askAi();">⚡ Quick Audit</button>
-      </div>
-      <pre id="aiAnswer">Jawaban riset AI bersumber data internal &amp; Market Intel akan tampil di sini...</pre>
-    </div>
-
-    <!-- DESK 04: MARKETS & EXECUTION (Positions & Fills) -->
+    <!-- CARD 3 (DESK 04): 💼 PORTOFOLIO & LOT -->
     <div class="card" data-desk="desk4">
       <h2>
-        <span>📈 Active Positions &amp; Execution Blotter</span>
+        <span>💼 PORTOFOLIO &amp; LOT</span>
         <span class="desk-code">DESK 04 // F4</span>
       </h2>
       <pre id="posBox">Memuat posisi...</pre>
     </div>
 
-    <!-- DESK 05: MACRO, NEWS & CONTINUOUS LEARNING SKILLS -->
+    <!-- CARD 4 (DESK 03): 🤖 RISET AGENTIC AI -->
+    <div class="card amber-top" data-desk="desk3">
+      <h2>
+        <span>🤖 RISET AGENTIC AI</span>
+        <span class="desk-code">DESK 03 // F3</span>
+      </h2>
+      <textarea id="aiQuestion" rows="2" placeholder="Tanyakan analisa mendalam (mis: Apakah BBCA.JK layak dibeli sekarang? Bagaimana risiko portofolio saya?)..."></textarea>
+      <div style="margin-top:8px;margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="primary" onclick="askAi()">🤖 Tanya AI &amp; Skills</button>
+        <button onclick="document.getElementById('aiQuestion').value='Analisa posisi terbuka, learned skills, dan rekomendasi risiko saat ini';askAi();">⚡ Audit Cepat</button>
+      </div>
+      <pre id="aiAnswer">Jawaban riset AI bersumber data internal &amp; Market Intel akan tampil di sini...</pre>
+    </div>
+
+    <!-- CARD 5 (DESK 05): 🧠 LEARNED QUANT SKILLS -->
     <div class="card" data-desk="desk5">
       <h2>
-        <span>🧠 Learned Quant Skills &amp; Market Memory (skills.md)</span>
+        <span>🧠 MEMORI KUANTITATIF &amp; SKILLS (skills.md)</span>
         <span class="desk-code">DESK 05 // F5</span>
       </h2>
       <pre id="skillsBox">Memuat skills.md...</pre>
     </div>
 
-    <!-- DESK 06: WORKSPACE & CONFIG -->
+    <!-- CARD 6 (DESK 06): ⚙️ SETELAN BROKER & CONFIG -->
     <div class="card" data-desk="desk6">
       <h2>
-        <span>⚙️ Terminal Config &amp; Guardrail Validator (check-config)</span>
+        <span>⚙️ SETELAN BROKER, RISIKO &amp; GUARDRAIL</span>
         <span class="desk-code">DESK 06 // F6</span>
       </h2>
       <div class="row">
@@ -1432,42 +1733,46 @@ pub fn build_desktop_dashboard_html() -> String {
         <div><label>Stock Broker Provider (Saham)</label><select id="cfgStockBroker"><option value="paper_idx">paper_idx (Simulasi BEI Lot &amp; IDR)</option><option value="alpaca">alpaca (US Stocks API)</option><option value="ibkr">ibkr (Interactive Brokers)</option><option value="idx_webhook">idx_webhook (Sekuritas Lokal Bridge)</option></select></div>
         <div><label>Modal Awal Saham BEI (IDR)</label><input id="cfgCashIdr" type="number" step="1000000" value="100000000" /></div>
       </div>
-      <div style="margin-bottom:10px;"><button class="success" onclick="saveCfg()">💾 SAVE TERMINAL CONFIG</button></div>
+      <div style="margin-bottom:10px;"><button class="success" style="width:100%;" onclick="saveCfg()">💾 Simpan Konfigurasi</button></div>
       <pre id="checkBox">Memuat check-config...</pre>
     </div>
 
-    <!-- DESK 01/04: LIVE STREAM LOGS -->
+    <!-- CARD 7 (DESK 01): 📜 LIVE TELEMETRY LOGS -->
     <div class="card" data-desk="desk1">
       <h2>
-        <span>📜 Live Telemetry &amp; Daemon Stream (bot.log)</span>
+        <span>📜 LIVE TELEMETRY &amp; LOG AKTIVITAS (bot.log)</span>
         <span class="desk-code">TELEMETRY</span>
       </h2>
       <pre id="logsBox">Memuat log...</pre>
     </div>
   </div>
 
-  <!-- RIGHT RAIL: FINCEPT MARKET PULSE & WATCHLIST -->
+  <!-- RIGHT COLUMN: ⚡ WATCHLIST & 📱 TERMUX 24H RAIL (Matches Wireframe B) -->
   <aside class="pulse-rail">
     <h3>⚡ MARKET PULSE WATCHLIST</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Klik emiten untuk langsung menjalankan evaluasi Bloomberg + PasarDana + Fintech:</div>
-    <div class="wl-item" onclick="quickStock('BBCA.JK')"><span class="wl-sym">BBCA.JK</span><span class="wl-tag">IDX BANKING &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('BBRI.JK')"><span class="wl-sym">BBRI.JK</span><span class="wl-tag">IDX BANKING &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('BMRI.JK')"><span class="wl-sym">BMRI.JK</span><span class="wl-tag">IDX BANKING &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('TLKM.JK')"><span class="wl-sym">TLKM.JK</span><span class="wl-tag">IDX TELCO &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('ASII.JK')"><span class="wl-sym">ASII.JK</span><span class="wl-tag">IDX INDUST &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('NVDA')"><span class="wl-sym">NVDA</span><span class="wl-tag">US AI SEMI &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('AAPL')"><span class="wl-sym">AAPL</span><span class="wl-tag">US TECH &lt;GO&gt;</span></div>
-    <div class="wl-item" onclick="quickStock('BTCUSDT')"><span class="wl-sym">BTCUSDT</span><span class="wl-tag">CRYPTO PERP &lt;GO&gt;</span></div>
+    <div class="wl-item" onclick="quickStock('BBCA.JK')"><span class="wl-sym">• BBCA.JK</span><span class="wl-tag">[IDX]</span></div>
+    <div class="wl-item" onclick="quickStock('BBRI.JK')"><span class="wl-sym">• BBRI.JK</span><span class="wl-tag">[IDX]</span></div>
+    <div class="wl-item" onclick="quickStock('BMRI.JK')"><span class="wl-sym">• BMRI.JK</span><span class="wl-tag">[IDX]</span></div>
+    <div class="wl-item" onclick="quickStock('TLKM.JK')"><span class="wl-sym">• TLKM.JK</span><span class="wl-tag">[IDX]</span></div>
+    <div class="wl-item" onclick="quickStock('ASII.JK')"><span class="wl-sym">• ASII.JK</span><span class="wl-tag">[IDX]</span></div>
+    <div class="wl-item" onclick="quickStock('NVDA')"><span class="wl-sym">• NVDA</span><span class="wl-tag">[US]</span></div>
+    <div class="wl-item" onclick="quickStock('AAPL')"><span class="wl-sym">• AAPL</span><span class="wl-tag">[US]</span></div>
+    <div class="wl-item" onclick="quickStock('BTCUSDT')"><span class="wl-sym">• BTCUSDT</span><span class="wl-tag">[PERP]</span></div>
 
-    <h3 style="margin-top:14px;">🧭 TERMINAL SHORTCUTS</h3>
-    <div style="font-family:var(--mono);font-size:11px;color:#94a3b8;line-height:1.7;">
-      <div><strong style="color:var(--amber);">/</strong> : Fokus ke Command Bar</div>
-      <div><strong style="color:var(--amber);">F1–F6</strong> : Pindah Desk 01–06</div>
-      <div><strong style="color:var(--amber);">BBCA.JK &lt;Enter&gt;</strong> : Analisa Saham</div>
-      <div><strong style="color:var(--amber);">TICK &lt;Enter&gt;</strong> : Evaluasi Siklus</div>
-    </div>
+    <h3 style="margin-top:16px;">📱 TERMUX 24H</h3>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Jalankan bot 24 jam penuh di HP Android dengan Termux wake-lock:</div>
+    <button class="primary" style="width:100%;" onclick="openTermuxBridgeModal()">[Buka Termux]</button>
   </aside>
 </div>
+
+<!-- Flutter Material 3 Mobile Bottom NavigationBar -->
+<nav class="m3-bottom-nav" id="mobileBottomNav">
+  <button class="m3-nav-item active" onclick="switchMobileTab('all',this)"><span class="m3-nav-pill">🏠</span><span>Beranda</span></button>
+  <button class="m3-nav-item" onclick="switchMobileTab('desk2',this)"><span class="m3-nav-pill">📈</span><span>Saham AI</span></button>
+  <button class="m3-nav-item" onclick="switchMobileTab('desk4',this)"><span class="m3-nav-pill">💼</span><span>Posisi</span></button>
+  <button class="m3-nav-item" onclick="switchMobileTab('desk3',this)"><span class="m3-nav-pill">🤖</span><span>Riset AI</span></button>
+  <button class="m3-nav-item" onclick="switchMobileTab('desk6',this)"><span class="m3-nav-pill">⚙️</span><span>Setelan</span></button>
+</nav>
 
 <div class="bottom-bar">
   <div class="ticker-strip" id="tickerStrip">
@@ -1689,6 +1994,50 @@ function showToast(msg) {
   t.textContent = msg; t.style.display = 'block';
   setTimeout(() => { t.style.display = 'none'; }, 5000);
 }
+function adjustLots(delta) {
+  const el = document.getElementById('stockLots');
+  const cur = parseInt(el.value || '1', 10);
+  el.value = Math.max(1, cur + delta);
+}
+function updateScoreGauges(dec) {
+  if (!dec) return;
+  const titleEl = document.getElementById('stockCardTitle');
+  if (titleEl && dec.symbol) titleEl.textContent = '📈 ANALISA SAHAM AI • ' + dec.symbol;
+  const vb = document.getElementById('verdictBadge');
+  const icon = dec.should_buy ? '🟢 ' : (dec.recommendation === 'HOLD' ? '🟡 ' : '🔴 ');
+  vb.textContent = icon + dec.recommendation + (dec.should_buy ? ' (LAYAK BELI)' : ' (TAHAN / HINDARI)');
+  vb.style.color = dec.should_buy ? 'var(--green)' : (dec.recommendation === 'HOLD' ? 'var(--amber-bright)' : 'var(--red)');
+  document.getElementById('pillTotal').textContent = dec.total_score + '/100';
+  document.getElementById('pillTech').textContent = 'Tech: ' + dec.technical_score;
+  document.getElementById('pillFund').textContent = 'Fund: ' + dec.fundamental_score;
+  document.getElementById('pillSent').textContent = 'Sent: ' + dec.sentiment_score;
+  const lt = document.getElementById('lblTech');
+  const lf = document.getElementById('lblFund');
+  const ls = document.getElementById('lblSent');
+  if (lt) lt.textContent = dec.technical_score;
+  if (lf) lf.textContent = dec.fundamental_score;
+  if (ls) ls.textContent = dec.sentiment_score;
+  const bt = document.getElementById('barTech');
+  const bf = document.getElementById('barFund');
+  const bs = document.getElementById('barSent');
+  if (bt) bt.style.width = Math.min(100, Math.max(0, dec.technical_score)) + '%';
+  if (bf) bf.style.width = Math.min(100, Math.max(0, dec.fundamental_score)) + '%';
+  if (bs) bs.style.width = Math.min(100, Math.max(0, dec.sentiment_score)) + '%';
+  // Update 2x2 Key Metric Summary Box (Harga | SL | TP | Valuasi)
+  const isIdx = String(dec.symbol || '').endsWith('.JK');
+  const curPrefix = isIdx ? 'Rp ' : '$';
+  const lastPrice = dec.last_price || dec.price || (isIdx ? 9850 : 138.5);
+  const slPrice = dec.suggested_stop_loss || Number((lastPrice * 0.97).toFixed(0));
+  const tpPrice = dec.suggested_take_profit || Number((lastPrice * 1.045).toFixed(0));
+  const pEl = document.getElementById('m3PriceVal');
+  const slEl = document.getElementById('m3SlVal');
+  const tpEl = document.getElementById('m3TpVal');
+  const perEl = document.getElementById('m3PerVal');
+  if (pEl) pEl.textContent = curPrefix + Number(lastPrice).toLocaleString('id-ID');
+  if (slEl) slEl.textContent = curPrefix + Number(slPrice).toLocaleString('id-ID');
+  if (tpEl) tpEl.textContent = curPrefix + Number(tpPrice).toLocaleString('id-ID');
+  if (perEl) perEl.textContent = isIdx ? 'PER 18.2x' : 'Score ' + dec.fundamental_score;
+}
 function switchDesk(deskId, btnEl) {
   document.querySelectorAll('.desk-tab').forEach(b => b.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
@@ -1704,6 +2053,12 @@ function switchDesk(deskId, btnEl) {
       card.style.display = 'none';
     }
   });
+}
+function switchMobileTab(deskId, btnEl) {
+  document.querySelectorAll('#mobileBottomNav .m3-nav-item').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  switchDesk(deskId, null);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function quickStock(sym) {
   document.getElementById('stockSymbol').value = sym;
@@ -1757,6 +2112,12 @@ async function refreshState() {
     document.getElementById('skillsBox').textContent = d.skills_markdown;
     document.getElementById('logsBox').textContent = d.recent_logs;
     document.getElementById('checkBox').textContent = d.check_report;
+    if (d.config) {
+      const hcIdr = document.getElementById('heroCashIdr');
+      const hcBrk = document.getElementById('heroBrokerBadge');
+      if (hcIdr && d.config.initial_cash_idr) hcIdr.textContent = 'Rp ' + Number(d.config.initial_cash_idr).toLocaleString('id-ID');
+      if (hcBrk && d.config.stock_broker_provider) hcBrk.textContent = 'Broker: ' + String(d.config.stock_broker_provider).toUpperCase() + ' (1 Lot = 100 Lbr)';
+    }
     if (!formLoaded && d.config) {
       document.getElementById('cfgProvider').value = d.config.provider;
       document.getElementById('cfgMode').value = d.config.mode;
@@ -1782,6 +2143,12 @@ async function refreshState() {
     document.getElementById('skillsBox').textContent = '# Learned Quant Skills (On-Device Memory)\n- Regime Filter: EMA-9/EMA-21 + RSI-14 + ATR-14\n- Equity Scoring: 40% Tech + 35% Fund + 25% Sentiment\n- IDX Lot Rule: 1 Lot = 100 Lembar (Buy Fee 0.15%, Sell Fee 0.25%)';
     document.getElementById('logsBox').textContent = (st.logs || []).join('\n');
     document.getElementById('checkBox').textContent = '✅ On-Device Config Valid (Berjalan mandiri di HP Android tanpa laptop).';
+    const hcIdr = document.getElementById('heroCashIdr');
+    const hcUsdt = document.getElementById('heroCashUsdt');
+    const hcBrk = document.getElementById('heroBrokerBadge');
+    if (hcIdr) hcIdr.textContent = 'Rp ' + Number(st.cash_idr || 100000000).toLocaleString('id-ID');
+    if (hcUsdt) hcUsdt.textContent = Number(st.cash_usdt || 1000).toFixed(2) + ' USDT';
+    if (hcBrk && st.config) hcBrk.textContent = 'Broker: ' + String(st.config.stock_broker_provider).toUpperCase() + ' • Siklus #' + st.cycle_count;
     if (!formLoaded && st.config) {
       document.getElementById('cfgProvider').value = st.config.provider;
       document.getElementById('cfgMode').value = st.config.mode;
@@ -1860,25 +2227,12 @@ async function checkStock() {
     const d = await r.json();
     document.getElementById('stockDecisionBox').textContent = d.report || d.message;
     if (d.decision) {
-      const dec = d.decision;
-      const vb = document.getElementById('verdictBadge');
-      vb.textContent = dec.symbol + ' -> ' + dec.recommendation + (dec.should_buy ? ' (LAYAK BELI)' : ' (TAHAN / HINDARI)');
-      vb.style.color = dec.should_buy ? 'var(--green)' : (dec.recommendation === 'HOLD' ? 'var(--amber-bright)' : 'var(--red)');
-      document.getElementById('pillTotal').textContent = 'Total: ' + dec.total_score + '/100';
-      document.getElementById('pillTech').textContent = 'Tech: ' + dec.technical_score;
-      document.getElementById('pillFund').textContent = 'Fund: ' + dec.fundamental_score;
-      document.getElementById('pillSent').textContent = 'Sent: ' + dec.sentiment_score;
+      updateScoreGauges(d.decision);
     }
   } catch (e) {
     const dec = evaluateOnDeviceStock(sym);
     document.getElementById('stockDecisionBox').textContent = dec.report;
-    const vb = document.getElementById('verdictBadge');
-    vb.textContent = dec.symbol + ' -> ' + dec.recommendation + (dec.should_buy ? ' (LAYAK BELI)' : ' (TAHAN / HINDARI)');
-    vb.style.color = dec.should_buy ? 'var(--green)' : (dec.recommendation === 'HOLD' ? 'var(--amber-bright)' : 'var(--red)');
-    document.getElementById('pillTotal').textContent = 'Total: ' + dec.total_score + '/100';
-    document.getElementById('pillTech').textContent = 'Tech: ' + dec.technical_score;
-    document.getElementById('pillFund').textContent = 'Fund: ' + dec.fundamental_score;
-    document.getElementById('pillSent').textContent = 'Sent: ' + dec.sentiment_score;
+    updateScoreGauges(dec);
   }
 }
 async function tradeStock(side) {
@@ -1976,6 +2330,7 @@ async function saveCfg() {
   }
 }
 refreshState();
+checkStock();
 setInterval(refreshState, 2000);
 </script>
 </body>
@@ -4848,6 +5203,14 @@ mod tests {
         assert!(html.contains(".grid.single-desk"));
         assert!(html.contains("evaluateOnDeviceStock"));
         assert!(html.contains("openTermuxBridgeModal"));
+        assert!(html.contains("m3-bottom-nav"));
+        assert!(html.contains("m3-nav-rail"));
+        assert!(html.contains("m3-hero-card"));
+        assert!(html.contains("m3-score-row"));
+        assert!(html.contains("m3-metric-box"));
+        assert!(html.contains("m3-progress"));
+        assert!(html.contains("adjustLots"));
+        assert!(html.contains("switchMobileTab"));
 
         let manifest = build_android_manifest_xml("id.tradebot.fincept", "TradeBot Fincept", "1.0.0");
         assert!(manifest.contains("package=\"id.tradebot.fincept\""));
