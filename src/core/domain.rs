@@ -132,6 +132,33 @@ pub struct AiAssessment {
     pub reasoning: String,
 }
 
+/// Role inside the multi-agent research committee (inspired by Vibe-Trading).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CommitteeRole {
+    Bull,
+    Bear,
+    Risk,
+}
+
+/// Individual assessment produced by one committee role.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommitteeOpinion {
+    pub role: CommitteeRole,
+    pub action: SignalAction,
+    pub confidence: f64,
+    pub reasoning: String,
+}
+
+/// Synthesized final verdict from the Bull, Bear, and Risk committee roles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommitteeVerdict {
+    pub action: SignalAction,
+    pub confidence: f64,
+    pub vetoed_by_risk: bool,
+    pub summary: String,
+}
+
 /// Combined decision from the Hybrid Trading Agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentDecision {
@@ -373,6 +400,9 @@ pub struct AiConfig {
     #[serde(default = "default_ai_system_prompt_env")]
     pub system_prompt_env: String,
     pub weight: f64,
+    /// When true, runs a 3-role Bull/Bear/Risk committee instead of a single AI prompt.
+    #[serde(default)]
+    pub committee_mode: bool,
 }
 
 impl Default for AiConfig {
@@ -384,6 +414,7 @@ impl Default for AiConfig {
             api_key_env: "AI_API_KEY".to_string(),
             system_prompt_env: default_ai_system_prompt_env(),
             weight: 0.35,
+            committee_mode: false,
         }
     }
 }

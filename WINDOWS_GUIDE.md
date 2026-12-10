@@ -62,6 +62,36 @@ cargo xwin build --release --target x86_64-pc-windows-msvc
 
 ---
 
+### Satu perintah (disarankan di macOS)
+
+Dari root repo:
+
+```bash
+make windows-portable
+# sama dengan: ./scripts/build-windows-portable.sh
+```
+
+Perintah itu melakukan cross-compile `x86_64-pc-windows-gnu`, menjalankan `package-app`, menyalin `trade-bot.exe` hasil build tersebut (bukan `.exe` MSVC lama), menulis `CARA-PAKAI.txt`, lalu membuat:
+
+```text
+dist/windows-portable/
+dist/trade-bot-windows-portable.zip
+```
+
+Setelah zip di-extract di Windows, buka `CARA-PAKAI.txt` di folder yang sama dengan `trade-bot.exe`.
+
+### Build Windows Installer (`TradeBot-Setup.exe`, NSIS)
+
+Jika ingin mendistribusikan dalam bentuk installer wizard (dengan shortcut Desktop, Start Menu, dan Uninstaller):
+
+```bash
+brew install nsis          # sekali saja di macOS
+make windows-installer
+# Output: dist/TradeBot-Setup.exe
+```
+
+Installer meng-install secara per-user ke `%LOCALAPPDATA%\TradeBot` (tidak perlu hak Administrator).
+
 ### Opsi C — Otomatis Bungkus Aplikasi Klik-Ganda macOS (`TradeBot.app`) & Paket Windows (`package-app`)
 
 Jika Anda ingin membuat **aplikasi klik-ganda untuk macOS sendiri (`TradeBot.app` — setara `.exe` di Mac)** sekaligus menyiapkan folder **`dist/windows-portable/`** yang sudah berisi script klik-ganda `.bat`, jalankan:

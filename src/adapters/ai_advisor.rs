@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
+use crate::core::committee::{build_committee_role_prompt, synthesize_committee_verdict};
 use crate::core::domain::{
-    AiAssessment, AiConfig, BotConfig, BotState, DomainError, Position, SignalAction,
-    TechnicalSignal,
+    AiAssessment, AiConfig, BotConfig, BotState, CommitteeOpinion, CommitteeRole, DomainError,
+    Position, SignalAction, TechnicalSignal,
 };
 use crate::core::ports::AiAdvisorPort;
 
@@ -373,37 +374,27 @@ impl HttpAiAdvisor {
 
         parse_ai_text_reply_json(&body)
     }
-}
 
-#[async_trait]
-impl AiAdvisorPort for HttpAiAdvisor {
-    async fn assess_market(
+    async fn request_assessment(
         &self,
-        symbol: &str,
-        signal: &TechnicalSignal,
-        open_positions: &[Position],
-    ) -> Result<Option<AiAssessment>, DomainError> {
-        if !self.cfg.enabled {
-            return Ok(None);
-        }
-        let key = match &self.api_key {
-            Some(k) if !k.trim().is_empty() => k,
-            _ => return Ok(None),
+        key: &str,
+        system_prompt: Option<&str>,
+        user_prompt: &str,
+    ) -> Result<AiAssessment, DomainError> {
+        let messages = match system_prompt {
+            Some(sys) => json!([
+                {"role": "system", "content": sys},
+                {"role": "user", "content": user_prompt}
+            ]),
+            None => json!([
+                {"role": "user", "content": user_prompt}
+            ]),
         };
 
-        let prompt = build_ai_prompt_with_context(
-            symbol,
-            signal,
-            open_positions,
-            self.learned_skills.as_deref(),
-            self.market_intel.as_deref(),
-        );
         let payload = json!({
             "model": self.cfg.model,
             "temperature": 0.1,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ]
+            "messages": messages
         });
 
         let resp = self
@@ -430,7 +421,71 @@ impl AiAdvisorPort for HttpAiAdvisor {
                 message: format!("AI JSON decode failed: {}", e),
             })?;
 
-        parse_ai_response_json(&body).map(Some)
+        parse_ai_response_json(&body)
+    }
+
+    async fn request_committee_role(
+        &self,
+        key: &str,
+        role: CommitteeRole,
+        symbol: &str,
+        signal: &TechnicalSignal,
+        open_positions: &[Position],
+    ) -> Option<CommitteeOpinion> {
+        let (sys, usr) = build_committee_role_prompt(
+            role,
+            symbol,
+            signal,
+            open_positions,
+            self.learned_skills.as_deref(),
+            self.market_intel.as_deref(),
+        );
+        self.request_assessment(key, Some(&sys), &usr)
+            .await
+            .ok()
+            .map(|a| CommitteeOpinion {
+                role,
+                action: a.action,
+                confidence: a.confidence,
+                reasoning: a.reasoning,
+            })
+    }
+}
+
+#[async_trait]
+impl AiAdvisorPort for HttpAiAdvisor {
+    async fn assess_market(
+        &self,
+        symbol: &str,
+        signal: &TechnicalSignal,
+        open_positions: &[Position],
+    ) -> Result<Option<AiAssessment>, DomainError> {
+        if !self.cfg.enabled {
+            return Ok(None);
+        }
+        let key = match &self.api_key {
+            Some(k) if !k.trim().is_empty() => k,
+            _ => return Ok(None),
+        };
+
+        if self.cfg.committee_mode {
+            let (bull, bear, risk) = tokio::join!(
+                self.request_committee_role(key, CommitteeRole::Bull, symbol, signal, open_positions),
+                self.request_committee_role(key, CommitteeRole::Bear, symbol, signal, open_positions),
+                self.request_committee_role(key, CommitteeRole::Risk, symbol, signal, open_positions),
+            );
+            let verdict = synthesize_committee_verdict(bull.as_ref(), bear.as_ref(), risk.as_ref());
+            return Ok(Some(verdict.into_assessment()));
+        }
+
+        let prompt = build_ai_prompt_with_context(
+            symbol,
+            signal,
+            open_positions,
+            self.learned_skills.as_deref(),
+            self.market_intel.as_deref(),
+        );
+        self.request_assessment(key, None, &prompt).await.map(Some)
     }
 }
 
@@ -567,5 +622,19 @@ mod tests {
         let parsed = parse_ai_text_reply_json(&reply_json).unwrap();
         assert!(parsed.contains("Expected Value positif"));
         assert!(parse_ai_text_reply_json(&json!({})).is_err());
+    }
+
+    #[test]
+    fn should_default_committee_mode_to_false_for_legacy_ai_config() {
+        let legacy_json = json!({
+            "enabled": true,
+            "endpoint_url": "https://api.openai.com/v1/chat/completions",
+            "model": "gpt-4o-mini",
+            "api_key_env": "AI_API_KEY",
+            "weight": 0.35
+        });
+        let cfg: AiConfig = serde_json::from_value(legacy_json).unwrap();
+        assert!(!cfg.committee_mode);
+        assert!(cfg.enabled);
     }
 }

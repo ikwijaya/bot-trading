@@ -1,0 +1,79 @@
+CARA PAKAI TRADE-BOT (WINDOWS PORTABLE)
+=======================================
+
+Folder ini sudah lengkap. Tidak perlu menginstal Rust, Visual Studio, atau SQLite.
+Semua file harus tetap berada di folder yang sama. Jangan pindahkan trade-bot.exe sendirian.
+
+1. Extract zip
+   - Klik kanan trade-bot-windows-portable.zip -> Extract All.
+   - Simpan ke folder biasa, misalnya:
+       C:\TradeBot
+   - Jangan menjalankan program langsung dari dalam jendela zip.
+   - Hindari C:\Program Files (meminta izin Administrator).
+     Documents atau Desktop boleh dipakai.
+
+2. Izinkan Windows menjalankan program
+   - Klik kanan trade-bot.exe -> Properties.
+   - Jika ada kotak Unblock di bagian bawah, centang lalu Apply -> OK.
+   - Jika muncul jendela SmartScreen ("Windows protected your PC"):
+       More info -> Run anyway.
+   - Jika antivirus menghapus atau mengkarantina trade-bot.exe,
+     tambahkan folder ini ke daftar pengecualian (exclusion), lalu extract ulang.
+
+3. Setup pertama (sekali saja)
+   - Double-click Run-Wizard.bat
+   - Jawab pertanyaan di jendela hitam:
+       lokasi config, exchange (binance / bybit / okx),
+       mode (paper / testnet / live), simbol (contoh BTCUSDT),
+       dan batas pembelian.
+   - Mode paper = simulasi. Tidak butuh API key.
+   - Tutup jendela setelah wizard selesai (tekan tombol apa saja).
+
+4. API key (hanya untuk mode testnet atau live)
+   - Di folder yang sama, salin file .env.example menjadi .env
+     (File Explorer: View -> Show -> File name extensions, supaya .example terlihat).
+   - Buka .env dengan Notepad, isi:
+       BINANCE_API_KEY=...
+       BINANCE_API_SECRET=...
+   - Simpan. Jangan kirim file .env ke siapa pun.
+
+5. Cek konfigurasi
+   - Double-click Check-Config.bat
+   - Semua baris harus bertuliskan LOLOS sebelum mode live dijalankan.
+   - Jika ada yang gagal, perbaiki lewat Run-Wizard.bat atau file .env, lalu cek lagi.
+
+6. Buka dashboard
+   - Double-click Start-TradeBot-GUI.bat
+   - Browser terbuka di:
+       http://127.0.0.1:8787
+   - Jika Windows Firewall bertanya, pilih jaringan Private saja.
+   - Dari dashboard bisa Start Daemon, Stop Daemon, Tick Once, dan ubah config.
+
+7. Jalankan bot di latar belakang
+   - Dari dashboard: tombol Start Daemon
+   - Atau double-click Start-Daemon.bat
+     Perintah yang dijalankan:
+       trade-bot.exe --config config.json --worker-id main start
+   - Jendela boleh ditutup setelah daemon menyala. Bot tetap berjalan di belakang.
+
+8. Berhenti
+   - Dari dashboard: Stop Daemon
+   - Atau buka Command Prompt di folder ini, lalu jalankan:
+       trade-bot.exe --config config.json --worker-id main stop
+
+File di folder ini
+------------------
+  trade-bot.exe             program utama
+  Start-TradeBot-GUI.bat    buka dashboard di browser
+  Run-Wizard.bat            setup awal
+  Check-Config.bat          cek config.json dan .env
+  Start-Daemon.bat          jalankan worker di latar belakang
+  config.json               pengaturan bot
+  .env.example              contoh isian rahasia (salin menjadi .env)
+  CARA-PAKAI.txt            panduan ini
+
+Catatan
+-------
+  - Log, PID, dan hasil belajar bot tersimpan di subfolder .trade-bot
+  - Mode paper aman untuk dicoba lebih dulu.
+  - Satu akun live jangan dipakai dua worker pada simbol kontrak yang sama.
